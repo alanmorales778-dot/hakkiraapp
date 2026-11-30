@@ -24,7 +24,7 @@ export default async function Actividad() {
   for (const o of orders || []) {
     const what = `${o.quantity}× ${o.product_name}`;
     const who = o.customer_name ? ` (${o.customer_name})` : '';
-    const via = o.subscription_id ? 'Pedido recurrente generado' : o.channel === 'whatsapp' ? 'Nuevo pedido por WhatsApp' : o.channel === 'manual' ? 'Pedido cargado a mano' : 'Nuevo pedido desde tu link';
+    const via = o.subscription_id ? 'Pedido recurrente generado' : o.channel === 'whatsapp' ? 'Nuevo pedido por WhatsApp' : o.channel === 'asistente' ? 'Nuevo pedido por el Asistente IA' : o.channel === 'manual' ? 'Pedido cargado a mano' : 'Nuevo pedido desde tu link';
     push(o.created_at, 'pedido', `${via}: ${what} para el ${dateLabel(o.date)}${who}.`);
     if (o.paid_at) push(o.paid_at, 'pago', `Seña cobrada: ${money(o.deposit_amount)} · ${what}${who}.`);
     if (o.balance_paid_at) push(o.balance_paid_at, 'pago', `Saldo cobrado · ${what}${who}.`);

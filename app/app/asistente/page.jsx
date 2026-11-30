@@ -37,7 +37,7 @@ export default async function Asistente({ searchParams }) {
     supabase.from('assistant_conversations').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('channel', 'catalogo').eq('status', 'necesita'),
     supabase.from('assistant_messages').select('id,conversation_id,meta,created_at').eq('bakery_id', bakery.id).eq('role', 'ia').eq('learned', false).eq('meta->>unknown', 'true').order('created_at', { ascending: false }).limit(10),
     supabase.from('assistant_knowledge').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id),
-    supabase.from('assistant_messages').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('role', 'ia').gte('created_at', `${new Date().toISOString().slice(0, 7)}-01`),
+    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('channel', 'asistente').gte('created_at', `${new Date().toISOString().slice(0, 7)}-01`),
   ]);
 
   // Último mensaje de cada charla para mostrar en la lista.
@@ -69,7 +69,7 @@ export default async function Asistente({ searchParams }) {
           <form action={toggleEnabled}><input type="hidden" name="enabled" value="1" /><button className="btn small">Prenderlo en mi catálogo</button></form>
         </div>
       ) : (!knowCount && !sp.ok) ? (
-        <div className="alert info"><strong>Primer paso:</strong> ya conoce tus productos, precios y condiciones. Enseñale lo que te preguntan siempre (envíos, sin TACC, formas de pago…). <Link href="/app/asistente/entrenar#sabe">Enseñarle →</Link></div>
+        <div className="alert info"><strong>Primer paso:</strong> ya conoce tus productos, precios y condiciones. Enseñale lo que te preguntan siempre (envíos, sin TACC, formas de pago…) o <Link href="/app/asistente/aprender">que aprenda de tus chats de WhatsApp →</Link></div>
       ) : null}
       {access.assistantOnly && <div className="alert info">Tu catálogo muestra tus productos y el asistente, pero no toma pedidos online: el asistente manda a los clientes a tu WhatsApp. Con la Base, además reservan y pagan la seña solos. <Link href="/app/plan">Ver planes →</Link></div>}
 
@@ -77,7 +77,7 @@ export default async function Asistente({ searchParams }) {
         <div className="card kpi"><span className="l">Conversaciones este mes</span><span className="v">{usage.used} <small style={{ display: 'inline' }}>de {usage.limit}</small></span></div>
         <div className="card kpi"><span className="l">Te necesitan</span><span className="v">{needCount || 0}</span></div>
         <div className="card kpi"><span className="l">Preguntas para enseñarle</span><span className="v">{(unknown || []).length}</span></div>
-        <div className="card kpi"><span className="l">Respuestas de la IA este mes</span><span className="v">{aiCount || 0}</span></div>
+        <div className="card kpi"><span className="l">Pedidos que tomó este mes</span><span className="v">{aiCount || 0}</span></div>
       </div>
 
       {(unknown || []).length > 0 && (

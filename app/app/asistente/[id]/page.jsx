@@ -3,9 +3,9 @@ import { notFound } from 'next/navigation';
 import { requireBakery } from '@/lib/session';
 import { Flash } from '../../ui';
 import Submit from '../../marketing/submit';
-import { ownerReply, setConversation, teachAnswer, deleteConversation } from '../actions';
-import { STATUS } from '@/lib/assistant';
-import { money, whenLabel } from '@/lib/format';
+import { ownerReply, setConversation, teachAnswer, deleteConversation, forgetCustomer } from '../actions';
+import { STATUS, memoryKeys } from '@/lib/assistant';
+import { money, whenLabel, dateLabel } from '@/lib/format';
 import ConfirmButton from '../../confirm-button';
 
 function waLink(num) {
@@ -22,6 +22,14 @@ export default async function Conversacion({ params, searchParams }) {
   const { data: conv } = await supabase.from('assistant_conversations').select('*').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
   if (!conv) notFound();
   const { data: msgs } = await supabase.from('assistant_messages').select('*').eq('conversation_id', id).order('created_at').limit(200);
+  const keys = memoryKeys({ visitor: conv.visitor_id, phone: conv.customer_phone || conv.order_draft?.phone });
+  const [{ data: memRows }, { data: order }] = await Promise.all([
+    keys.length ? supabase.from('assistant_memory').select('key,name,facts').eq('bakery_id', bakery.id).in('key', keys) : Promise.resolve({ data: [] }),
+    conv.order_id ? supabase.from('orders').select('id,product_name,quantity,date,slot,status,total,deposit_amount,customer_name').eq('id', conv.order_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const memName = (memRows || []).find((r) => r.name)?.name;
+  const memFacts = [...new Set((memRows || []).flatMap((r) => (r.facts || []).map((f) => f.text)))];
+  const draft = conv.order_draft;
   if (conv.unread_owner) await supabase.from('assistant_conversations').update({ unread_owner: false }).eq('id', id);
   const paused = conv.paused_until && new Date(conv.paused_until) > new Date();
   const wa = waLink(conv.customer_phone);
@@ -51,16 +59,41 @@ export default async function Conversacion({ params, searchParams }) {
       </div>
       <Flash sp={sp} />
 
+      {order && (
+        <div className="alert ok">
+          <strong>El asistente tomó un pedido:</strong> {order.quantity} × {order.product_name} para el {dateLabel(order.date)}{order.slot ? ` · ${order.slot}` : ''} — {money(order.total)} · {order.status === 'pendiente_sena' ? `esperando la seña de ${money(order.deposit_amount)}` : order.status}.{' '}
+          <Link href={`/app/pedidos?q=${encodeURIComponent(order.customer_name || '')}`}>Ver en Pedidos →</Link>
+        </div>
+      )}
+      {!order && draft?.product_id && (
+        <div className="alert info"><strong>Pedido en curso en esta charla</strong>{draft.date ? ` para el ${dateLabel(draft.date)}` : ''}{draft.name ? ` a nombre de ${draft.name}` : ''}. Todavía no lo confirmó.</div>
+      )}
+
+      {(memName || memFacts.length > 0) && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0 }}>Lo que recuerda de este cliente</h2>
+            <form action={forgetCustomer}><input type="hidden" name="conversation_id" value={id} /><ConfirmButton className="btn secondary small" message="¿Borrar todo lo que el asistente recuerda de este cliente?">Olvidar</ConfirmButton></form>
+          </div>
+          <p className="muted" style={{ marginBottom: 8 }}>Lo usa para atenderlo mejor cuando vuelve (mismo celular o mismo WhatsApp).</p>
+          <div className="asst-mem">
+            {memName && <span>Nombre: {memName}</span>}
+            {memFacts.map((f) => <span key={f}>{f}</span>)}
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <div className="asst-thread">
           {(msgs || []).map((m) => (
             <div key={m.id} className={`asst-msg ${m.role}`}>
-              <span className="asst-meta">{m.role === 'cliente' ? 'Cliente' : m.role === 'dueno' ? 'Vos' : 'Asistente IA'} · {whenLabel(m.created_at)}</span>
+              <span className="asst-meta">{m.role === 'cliente' ? (m.meta?.audio ? 'Cliente · nota de voz' : 'Cliente') : m.role === 'dueno' ? 'Vos' : 'Asistente IA'} · {whenLabel(m.created_at)}</span>
               <p>{m.text}</p>
               {(m.meta?.products || []).length > 0 && (
                 <span className="asst-meta">Le mostró: {m.meta.products.map((p) => `${p.name} (${money(p.price)})`).join(', ')}</span>
               )}
               {m.meta?.handoff && <span className="asst-meta" style={{ color: 'var(--warn)' }}>Pidió que respondas vos</span>}
+              {m.meta?.orderCard && <span className="asst-meta">Le mostró el resumen: {m.meta.orderCard.quantity} × {m.meta.orderCard.product} · {m.meta.orderCard.dateLabel} · total {money(m.meta.orderCard.total)}</span>}
               {m.meta?.price_blocked && <span className="asst-meta" style={{ color: 'var(--warn)' }}>Frené un precio que no coincidía con tu catálogo</span>}
               {m.meta?.unknown && !m.learned && (
                 <details className="card" style={{ margin: '4px 0 0', background: 'var(--sunken)' }}>

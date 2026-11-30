@@ -3,6 +3,9 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireBakery } from '@/lib/session';
+import { hasAI } from '@/lib/ai';
+import { createAdmin } from '@/lib/supabase';
+import { memoryKeys, extractProposals } from '@/lib/assistant';
 
 const HOME = '/app/asistente';
 const internal = (path) => (typeof path === 'string' && path.startsWith('/app/asistente') && !path.startsWith('//') ? path : HOME);
@@ -162,4 +165,120 @@ export async function deleteConversation(fd) {
   const id = str(fd, 'conversation_id');
   if (isUuid(id)) await supabase.from('assistant_conversations').delete().eq('id', id).eq('bakery_id', bakery.id);
   back(HOME, { ok: 'Conversación borrada.' });
+}
+
+// ---------- Memoria por cliente ----------
+// Borra lo que el asistente recuerda del cliente de esta charla (por navegador y por teléfono).
+export async function forgetCustomer(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'conversation_id');
+  if (!isUuid(id)) back(HOME);
+  const { data: conv } = await supabase.from('assistant_conversations').select('visitor_id,customer_phone,order_draft').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
+  if (!conv) back(HOME);
+  const keys = memoryKeys({ visitor: conv.visitor_id, phone: conv.customer_phone || conv.order_draft?.phone });
+  if (keys.length) await supabase.from('assistant_memory').delete().eq('bakery_id', bakery.id).in('key', keys);
+  back(`${HOME}/${id}`, { ok: 'Listo: el asistente ya no recuerda nada de este cliente.' });
+}
+
+// ---------- Aprender de chats viejos ----------
+const LEARN = `${HOME}/aprender`;
+
+async function saveProposals(supabase, bakery, items, source) {
+  if (!items.length) return 0;
+  const { error } = await supabase.from('assistant_proposals').insert(items.map((i) => ({ bakery_id: bakery.id, question: i.question, answer: i.answer, source })));
+  if (error) throw new Error('No se pudieron guardar las propuestas.');
+  return items.length;
+}
+
+async function existingQuestions(supabase, bakery) {
+  const [{ data: k }, { data: p }] = await Promise.all([
+    supabase.from('assistant_knowledge').select('question').eq('bakery_id', bakery.id).not('question', 'is', null).limit(150),
+    supabase.from('assistant_proposals').select('question').eq('bakery_id', bakery.id).limit(150),
+  ]);
+  return [...(k || []), ...(p || [])].map((x) => x.question);
+}
+
+// Chats exportados de WhatsApp (.txt) o texto pegado.
+export async function learnFromChats(fd) {
+  const { supabase, bakery } = await guard();
+  if (!hasAI()) back(LEARN, { error: 'La IA no está configurada en el servidor.' });
+  let text = String(fd.get('text') ?? '').slice(0, 300000);
+  const files = fd.getAll('files').filter((f) => f && typeof f.text === 'function' && f.size);
+  if (files.length > 5) back(LEARN, { error: 'Subí hasta 5 chats por vez.' });
+  if (files.reduce((n, f) => n + f.size, 0) > 3 * 1024 * 1024) back(LEARN, { error: 'Entre todos los chats pasan los 3 MB. Subí menos o exportalos «sin archivos».' });
+  for (const f of files) {
+    if (f.size > 1024 * 1024) back(LEARN, { error: `«${f.name}» pesa más de 1 MB. Exportalo «sin archivos» o subí uno más corto.` });
+    if (!/\.txt$/i.test(f.name || '') && !String(f.type).startsWith('text/')) back(LEARN, { error: `«${f.name}» no es un .txt. En WhatsApp: chat → Más → Exportar chat → Sin archivos.` });
+    text += `\n\n=== ${String(f.name).slice(0, 80)} ===\n${await f.text()}`;
+  }
+  if (text.trim().length < 80) back(LEARN, { error: 'Subí un chat exportado o pegá conversaciones (el texto es muy corto).' });
+  let n = 0;
+  try {
+    const items = await extractProposals(createAdmin(), bakery, text, await existingQuestions(supabase, bakery), files.length ? 'whatsapp' : 'texto');
+    n = await saveProposals(supabase, bakery, items, files.length ? 'whatsapp' : 'texto');
+  } catch (e) {
+    back(LEARN, { error: e.message === 'ai_failed' ? 'La IA no pudo leer el chat. Probá con uno más corto.' : e.message });
+  }
+  back(LEARN, n ? { ok: `Encontré ${n} preguntas para que revises.` } : { error: 'No encontré preguntas nuevas en ese chat.' });
+}
+
+// Charlas del asistente donde respondiste vos (últimos 60 días).
+export async function learnFromConversations() {
+  const { supabase, bakery } = await guard();
+  if (!hasAI()) back(LEARN, { error: 'La IA no está configurada en el servidor.' });
+  const since = new Date(Date.now() - 60 * 86400000).toISOString();
+  const { data: owner } = await supabase.from('assistant_messages').select('conversation_id').eq('bakery_id', bakery.id).eq('role', 'dueno').gte('created_at', since).limit(200);
+  const ids = [...new Set((owner || []).map((m) => m.conversation_id))].slice(0, 40);
+  if (!ids.length) back(LEARN, { error: 'Todavía no respondiste en ninguna charla del asistente. Usá un chat de WhatsApp.' });
+  const { data: msgs } = await supabase.from('assistant_messages').select('conversation_id,role,text,created_at').in('conversation_id', ids).order('created_at').limit(2000);
+  const by = new Map();
+  for (const m of msgs || []) {
+    if (!by.has(m.conversation_id)) by.set(m.conversation_id, []);
+    by.get(m.conversation_id).push(`${m.role === 'cliente' ? 'Cliente' : m.role === 'dueno' ? bakery.name : 'Asistente'}: ${m.text}`);
+  }
+  const text = [...by.values()].map((lines) => lines.join('\n')).join('\n\n---\n\n');
+  let n = 0;
+  try {
+    const items = await extractProposals(createAdmin(), bakery, text, await existingQuestions(supabase, bakery), 'charlas');
+    n = await saveProposals(supabase, bakery, items, 'charlas');
+  } catch (e) {
+    back(LEARN, { error: e.message === 'ai_failed' ? 'La IA no pudo leer las charlas. Probá de nuevo.' : e.message });
+  }
+  back(LEARN, n ? { ok: `Encontré ${n} preguntas para que revises.` } : { error: 'No encontré preguntas nuevas en tus charlas.' });
+}
+
+export async function approveProposal(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'id');
+  if (!isUuid(id)) back(LEARN);
+  const question = str(fd, 'question', 300);
+  const answer = str(fd, 'answer', 1000);
+  if (!question || !answer) back(LEARN, { error: 'La pregunta y la respuesta no pueden quedar vacías.' });
+  const { data: p } = await supabase.from('assistant_proposals').select('id').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
+  if (!p) back(LEARN);
+  await supabase.from('assistant_knowledge').insert({ bakery_id: bakery.id, question, answer, source: 'aprendida' });
+  await supabase.from('assistant_proposals').delete().eq('id', id);
+  back(LEARN, { ok: 'Aprendida.' });
+}
+
+export async function approveAllProposals() {
+  const { supabase, bakery } = await guard();
+  const { data: list } = await supabase.from('assistant_proposals').select('id,question,answer').eq('bakery_id', bakery.id).limit(100);
+  if (!(list || []).length) back(LEARN);
+  await supabase.from('assistant_knowledge').insert(list.map((p) => ({ bakery_id: bakery.id, question: p.question, answer: p.answer, source: 'aprendida' })));
+  await supabase.from('assistant_proposals').delete().in('id', list.map((p) => p.id));
+  back(LEARN, { ok: `Aprendidas ${list.length} preguntas.` });
+}
+
+export async function discardProposal(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'id');
+  if (isUuid(id)) await supabase.from('assistant_proposals').delete().eq('id', id).eq('bakery_id', bakery.id);
+  back(LEARN, { ok: 'Descartada.' });
+}
+
+export async function discardAllProposals() {
+  const { supabase, bakery } = await guard();
+  await supabase.from('assistant_proposals').delete().eq('bakery_id', bakery.id);
+  back(LEARN, { ok: 'Descartadas todas.' });
 }

@@ -1502,3 +1502,15 @@ input.switch:focus-visible { box-shadow: var(--ring); }
 }
 .hk-wm-dot { transform-origin: 50% 100%; animation: hkWmDot 3.2s cubic-bezier(.45, 0, .55, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .hk-wm-dot { animation: none; } }
+
+/* Asistente IA v2: pedido en el chat, nota de voz, memoria */
+.asst-order { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--brand-line); border-radius: 14px; font-size: 14px; }
+.asst-order ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.asst-order-tot { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.asst-audio-tag { font-size: 11px; font-weight: 600; color: var(--muted); padding-right: 4px; text-align: right; }
+.asst-rec { align-items: center; }
+.asst-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: asst-pulse 1s infinite ease-in-out; flex: 0 0 auto; }
+.asst-rec-time { flex: 1; font-size: 14px; color: var(--ink-2); }
+@keyframes asst-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.asst-mem { display: flex; flex-wrap: wrap; gap: 6px; }
+.asst-mem span { padding: 4px 10px; border-radius: 999px; background: var(--sunken); font-size: 13px; }

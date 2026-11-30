@@ -21,7 +21,7 @@ const FILTERS = [
   ['entregado', 'Entregados'],
   ['cancelado,vencido', 'Cancelados'],
 ];
-const CHANNEL = { whatsapp: 'WhatsApp', manual: 'Cargado a mano', suscripcion: 'Recurrente', web: 'Tu link' };
+const CHANNEL = { whatsapp: 'WhatsApp', manual: 'Cargado a mano', suscripcion: 'Recurrente', web: 'Tu link', asistente: 'Asistente IA' };
 
 function Action({ id, status, label, cls = 'secondary', confirm, back }) {
   return (

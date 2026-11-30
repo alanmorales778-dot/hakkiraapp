@@ -10,8 +10,9 @@ export default function AssistantLocked() {
       <p>Un chat en tu catálogo que contesta a tus clientes cuando vos no podés, con tus productos, precios y lugares libres reales.</p>
       <ul>
         <li>Responde precios, fechas con lugar, envíos, seña y condiciones al instante.</li>
-        <li>Recomienda productos y manda al cliente directo a pedir.</li>
-        <li>Si no sabe algo, te avisa; tu respuesta queda guardada y la próxima vez contesta solo.</li>
+        <li>Toma el pedido en la charla: producto, fecha, entrega y datos; el cliente confirma y paga la seña.</li>
+        <li>Entiende notas de voz y recuerda a los clientes que vuelven.</li>
+        <li>Aprende de tus chats viejos de WhatsApp y de lo que le respondés: si no sabe algo, te avisa y la próxima vez contesta solo.</li>
         <li>Si el cliente necesita una persona, te avisa y le pide su WhatsApp.</li>
       </ul>
       <p className="muted">Incluye {ASSISTANT_LIMITS.conversations} conversaciones por mes. Lo podés contratar solo, sin el resto de HakkiraApp, por {money(PRICES.asistente)} por mes, o sumarlo a tu plan.</p>

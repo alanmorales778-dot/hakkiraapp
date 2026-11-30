@@ -13,7 +13,7 @@ export default function PlanBuilder({ prices }) {
     { key: 'recurring', name: 'Pedidos recurrentes', price: prices.recurring, desc: 'Viandas, cajas, turnos fijos o abonos por suscripción semanal o quincenal, con débito automático. Los pedidos se arman solos 7 días antes.' },
     { key: 'whatsapp', name: 'Bot de WhatsApp', price: prices.whatsapp, desc: 'Toma pedidos por WhatsApp a toda hora, ofrece solo fechas con cupo y manda el link de la seña. Los mensajes de Meta se pagan aparte.' },
     { key: 'marketing', name: 'Marketing IA', price: prices.marketing, desc: 'Un agente que arma tu plan de publicaciones, guiones de reels y kits para vender cada producto, con tus precios y productos reales. Vos aprobás todo antes de publicar.' },
-    { key: 'asistente', name: 'Asistente IA', price: prices.asistente, desc: 'Un chat en tu catálogo que atiende a tus clientes las 24 h: responde precios, fechas con lugar, envíos y condiciones con tus datos reales. Lo que no sabe te lo pregunta y lo aprende.' },
+    { key: 'asistente', name: 'Asistente IA', price: prices.asistente, desc: 'Un chat en tu catálogo que atiende a tus clientes las 24 h con tus datos reales: responde, toma el pedido y cobra la seña. Entiende audios, recuerda a cada cliente y aprende de tus chats de WhatsApp.' },
   ];
   const chosen = mods.filter((m) => on[m.key]);
   const total = prices.base + chosen.reduce((s, m) => s + m.price, 0);

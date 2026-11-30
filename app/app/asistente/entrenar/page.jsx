@@ -68,6 +68,12 @@ export default async function Entrenar({ searchParams }) {
           </div>
 
           <div className="card">
+            <h2>Aprender de chats viejos</h2>
+            <p className="muted">Subí chats exportados de WhatsApp y la IA te propone las preguntas que más te hacen, con cómo las respondiste.</p>
+            <Link className="btn secondary" href="/app/asistente/aprender">Aprender de mis chats</Link>
+          </div>
+
+          <div className="card">
             <h2>Enseñale algo</h2>
             <p className="muted">Escribilo como se lo contarías a alguien que atiende por vos.</p>
             <form action={addKnowledge}>
