@@ -163,12 +163,15 @@ export default function HakkiraLogoK({ accent = '#DC2626', showLabels = true, wi
 }
 
 // Nombre chico (barra de la app y menú de la landing): h y pelota en rojo.
+// La pelota (punto de la i) salta sobre la i cada unos segundos (animación .hk-wm-dot en globals.css).
 export function HakkiraWordmark({ size = 28, accent = '#DC2626', color = 'inherit' }) {
   return (
     <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 800, fontSize: size, letterSpacing: '-0.04em', color, lineHeight: 1 }}>
       <span style={{ color: accent }}>h</span>akk
       <span style={{ position: 'relative', display: 'inline-block', color: 'inherit' }}>
-        ı<span style={{ position: 'absolute', left: '50%', top: '0.12em', width: '0.24em', height: '0.24em', borderRadius: '50%', background: accent, transform: 'translate(-50%, -50%)' }} />
+        ı<span style={{ position: 'absolute', left: '50%', top: '0.12em', width: '0.24em', height: '0.24em', transform: 'translate(-50%, -50%)' }}>
+          <span className="hk-wm-dot" style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: accent }} />
+        </span>
       </span>
       ra
     </span>

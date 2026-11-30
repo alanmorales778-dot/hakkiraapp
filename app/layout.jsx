@@ -11,7 +11,7 @@ export const metadata = {
   description: 'Link de pedidos y turnos con cupos por día, señas automáticas con Mercado Pago, costos que se actualizan desde tu Excel o Google Drive y bot de WhatsApp.',
   applicationName: 'HakkiraApp',
   appleWebApp: { capable: true, title: 'HakkiraApp', statusBarStyle: 'default' },
-  icons: { icon: [{ url: '/icon-192.png', sizes: '192x192' }], apple: '/apple-touch-icon.png' },
+  icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: '/apple-touch-icon.png' },
   formatDetection: { telephone: false },
 };
 
