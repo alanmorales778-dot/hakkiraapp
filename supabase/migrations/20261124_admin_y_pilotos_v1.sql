@@ -13,7 +13,7 @@ alter table public.bakeries add column if not exists suspended_at timestamptz;
 alter table public.bakeries add column if not exists suspended_reason text;
 alter table public.bakeries add column if not exists admin_notes text;
 
--- ---------- Equipo de AutoFlow (perfiles con permisos) ----------
+-- ---------- Equipo de HakkiraApp (perfiles con permisos) ----------
 create table if not exists public.platform_admins (
   user_id uuid primary key references auth.users(id) on delete cascade,
   email text not null,

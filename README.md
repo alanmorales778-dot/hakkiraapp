@@ -2,8 +2,8 @@
 
 Agenda de pedidos con cupos, señas con Mercado Pago, productos/stock/costos sincronizados desde Google Drive y bot de WhatsApp para pastelerías y cocina casera.
 
-- Producción: https://hakkiraapp.com.ar (proyecto Vercel `autoflow-cocina`; hakkiraapp.vercel.app y autoflow-cocina.vercel.app redirigen acá)
-- Base de datos: Supabase `autoflow-cocina` (sa-east-1)
+- Producción: https://hakkiraapp.com.ar (proyecto Vercel `hakkiraapp`, rama `hakkiraapp` del repo `hakkiraapp`)
+- Base de datos: Supabase `hakkiraapp` (sa-east-1, id untmgspnnhjcsurnyxgn)
 - Tarea cada 10 min: `pg_cron` en Supabase llama a `/api/cron/tick` (vence señas, sincroniza planillas). Respaldo diario con Vercel Cron.
 
 ## Variables de entorno (Vercel)

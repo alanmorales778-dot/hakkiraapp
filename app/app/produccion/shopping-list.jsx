@@ -59,15 +59,17 @@ export default function ShoppingList({ initialItems, mode, loadError, bakeryId, 
   const [toast, setToast] = useState(null);
   const [ready, setReady] = useState(mode !== 'local'); // en modo local, no escribir hasta haber leído lo guardado
   const toastTimer = useRef(null);
-  const storeKey = `autoflow:compras:${bakeryId}`;
+  const storeKey = `hakkira:compras:${bakeryId}`;
+  const oldStoreKey = `autoflow:compras:${bakeryId}`; // nombre anterior: se lee una vez para no perder lo guardado
 
   // ---------- Guardado en el dispositivo (solo si la tabla todavía no existe) ----------
   useEffect(() => {
     if (mode !== 'local') return;
-    const saved = readStore(storeKey, []);
+    let saved = readStore(storeKey, []);
+    if (!(Array.isArray(saved) && saved.length)) saved = readStore(oldStoreKey, []);
     if (Array.isArray(saved) && saved.length) dispatch({ type: 'replace', items: saved });
     setReady(true);
-  }, [mode, storeKey]);
+  }, [mode, storeKey, oldStoreKey]);
 
   useEffect(() => {
     if (mode === 'local' && ready) writeStore(storeKey, items);
