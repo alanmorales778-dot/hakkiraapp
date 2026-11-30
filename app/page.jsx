@@ -395,7 +395,11 @@ export default function Home() {
       <footer className="footer" style={{ marginTop: 0 }}>
         <div className="container row between">
           <span>© {new Date().getFullYear()} HakkiraApp</span>
-          <Link href="/legal" style={{ color: 'var(--muted)' }}>Términos y privacidad</Link>
+          <span className="row" style={{ gap: 14 }}>
+            <Link href="/terminos" style={{ color: 'var(--muted)' }}>Términos</Link>
+            <Link href="/privacidad" style={{ color: 'var(--muted)' }}>Privacidad</Link>
+            <Link href="/legal/borrado" style={{ color: 'var(--muted)' }}>Borrado de datos</Link>
+          </span>
         </div>
       </footer>
     </>

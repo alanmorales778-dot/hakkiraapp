@@ -114,7 +114,7 @@ export default function Registro() {
             {error && <div className="alert bad" role="alert">{error}</div>}
             <button className="btn block large" disabled={loading}>{loading && <span className="spin" aria-hidden="true" />}{loading ? 'Creando tu cuenta…' : 'Crear cuenta gratis'}</button>
           </form>
-          <p className="muted" style={{ marginTop: 16, fontSize: 13, textAlign: 'center' }}>Al crear la cuenta aceptás los <Link href="/legal">términos y la política de privacidad</Link>.</p>
+          <p className="muted" style={{ marginTop: 16, fontSize: 13, textAlign: 'center' }}>Al crear la cuenta aceptás los <Link href="/terminos">términos y condiciones</Link> y la <Link href="/privacidad">política de privacidad</Link>.</p>
         </>
       )}
     </AuthShell>
