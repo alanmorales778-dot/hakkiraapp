@@ -25,6 +25,7 @@ import { newCalendarToken } from '@/lib/ics';
 import { rubroOf, RUBROS } from '@/lib/rubros';
 import { createCustomerSubscription, changeSubscriptionStatus, generateRecurringOrders } from '@/lib/recurring';
 import { applyReferral } from '@/lib/referrals';
+import { sendWelcome } from '@/lib/emails';
 
 // Solo se vuelve a rutas internas: un «back» que venga del formulario no puede mandar a otro sitio.
 const internal = (path) => (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') ? path : '/app');
@@ -70,6 +71,11 @@ export async function createBakery(fd) {
     try {
       pilotMsg = await applyReferral(createAdmin(), created.id, refCode);
     } catch {}
+  }
+  // Mail de bienvenida (después de sumar los días de piloto o recomendación, para mostrar la fecha correcta).
+  if (created?.id) {
+    const { data: fresh } = await createAdmin().from('bakeries').select('*').eq('id', created.id).maybeSingle();
+    if (fresh && !fresh.is_test) await sendWelcome(createAdmin(), fresh, user.email);
   }
   back('/app', { ok: `¡Listo! Seguí los primeros pasos de abajo para empezar a tomar pedidos.${pilotMsg}` });
 }

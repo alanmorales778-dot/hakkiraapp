@@ -10,6 +10,7 @@ import { safeEqual } from '@/lib/crypto';
 import { ensureBalanceLink } from '@/lib/balance';
 import { createCustomerSubscription, subscriptionStatusUrl } from '@/lib/recurring';
 import { notifyOwner } from '@/lib/notify';
+import { sendCustomerOrderEmail } from '@/lib/emails';
 import { notify } from '@/lib/notifications';
 import { submitReceipt } from '@/lib/receipts';
 import { money, dateLabel } from '@/lib/format';
@@ -62,6 +63,7 @@ export async function placeOrder(fd) {
       address: str(fd, 'address'),
       customer_name: str(fd, 'customer_name'),
       customer_phone: str(fd, 'customer_phone'),
+      customer_email: str(fd, 'customer_email'),
       notes: str(fd, 'notes'),
       dedication: str(fd, 'dedication'),
       allergies: str(fd, 'allergies'),
@@ -73,7 +75,11 @@ export async function placeOrder(fd) {
     });
     await pushStockToSheet(admin, bakery, [product.id]);
     // Con link de Mercado Pago se avisa cuando entra la seña; sin link, ahora.
-    if (!order.payment_url) await notifyOwner(admin, bakery, order, 'nuevo');
+    // Con link de Mercado Pago el cliente va directo a pagar: el mail le llega cuando entra la seña.
+    if (!order.payment_url) {
+      await notifyOwner(admin, bakery, order, 'nuevo');
+      await sendCustomerOrderEmail(admin, bakery, order, 'nuevo');
+    }
   } catch (e) {
     err = e.message;
     // si el pedido no se guardó, la foto de referencia que se subió queda sin uso: se borra

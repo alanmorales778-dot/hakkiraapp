@@ -79,6 +79,7 @@ function DeliveryFields({ bakery, noSlots = false, part = 'all' }) {
         <div className="two-fields">
           <div className="field"><label>Tu nombre</label><input name="customer_name" required autoComplete="name" /></div>
           <div className="field"><label>Tu WhatsApp</label><input name="customer_phone" required inputMode="tel" autoComplete="tel" placeholder="11 5555-5555" /></div>
+          <div className="field" style={{ gridColumn: '1 / -1' }}><label>Tu email <span style={{ fontWeight: 400, opacity: 0.7 }}>(opcional, para recibir la confirmación)</span></label><input name="customer_email" type="email" inputMode="email" autoComplete="email" maxLength={160} placeholder="nombre@gmail.com" /></div>
         </div>
       )}
     </>

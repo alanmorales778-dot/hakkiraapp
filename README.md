@@ -25,6 +25,7 @@ Después de cargar variables, hay que volver a desplegar (Deployments → Redepl
 1. **Supabase → Project Settings → API Keys**: copiar la `service_role` (o una secret key) y cargarla en Vercel como `SUPABASE_SERVICE_ROLE_KEY` (tipo Sensitive).
 2. **Supabase → Authentication → URL Configuration**: Site URL `https://hakkiraapp.com.ar` y Redirect URL `https://hakkiraapp.com.ar/**`.
 3. **Supabase → Authentication → Emails → SMTP**: configurar un SMTP propio (Resend, Brevo, etc.). El correo incluido de Supabase tiene un límite muy bajo por hora.
+   Mails de la app: salen por Resend desde `mail.hakkiraapp.com.ar` (lib/email.js, lib/emails.js). Variables: `RESEND_API_KEY` (obligatoria), `MAIL_FROM` (por defecto hola@mail.hakkiraapp.com.ar), `MAIL_REPLY_TO` (a dónde llegan las respuestas de los negocios). Los mails a clientes salen con el nombre del negocio y las respuestas van al mail del negocio. Plantillas de Supabase Auth en `supabase/email-templates/`.
 4. **Google Cloud Console**:
    - Crear proyecto y habilitar **Google Drive API** y **Google Sheets API**.
    - Pantalla de consentimiento OAuth: tipo Externo, nombre «HakkiraApp», política de privacidad `https://hakkiraapp.com.ar/legal`, scope `.../auth/drive.file` (no sensible) y publicar en Producción.
