@@ -64,7 +64,7 @@ export async function toggleEnabled(fd) {
 // ---------- Lo que sabe ----------
 export async function addKnowledge(fd) {
   const { supabase, bakery } = await guard();
-  const from = `${HOME}/entrenar#sabe`;
+  const from = `${HOME}/entrenar#${str(fd, 'back') === 'tipicas' ? 'tipicas' : 'sabe'}`;
   const question = str(fd, 'question', 300) || null;
   const answer = str(fd, 'answer', 1000);
   if (!answer) back(from, { error: question ? 'Escribí la respuesta.' : 'Escribí qué querés que sepa.' });

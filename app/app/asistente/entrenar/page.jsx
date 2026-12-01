@@ -7,6 +7,7 @@ import AssistantChat from '@/app/c/[slug]/assistant-chat';
 import { saveSettings, addKnowledge, updateKnowledge, deleteKnowledge } from '../actions';
 import { loadSettings, defaultGreeting, starterSuggestions } from '@/lib/assistant';
 import { rubroOf } from '@/lib/rubros';
+import { pendingRubroFaqs } from '@/lib/assistant-rubros';
 import { money } from '@/lib/format';
 
 export const maxDuration = 60;
@@ -35,6 +36,7 @@ export default async function Entrenar({ searchParams }) {
   const wa = waDigits ? `https://wa.me/${waDigits.startsWith('54') ? waDigits : `549${waDigits.replace(/^0/, '')}`}` : null;
   const notes = (knowledge || []).filter((k) => !k.question);
   const faqs = (knowledge || []).filter((k) => k.question);
+  const typical = pendingRubroFaqs(t.key, knowledge || []);
 
   // Lo que ya sabe sin que le enseñes nada (sale de tus productos y Ajustes).
   const auto = [
@@ -89,6 +91,27 @@ export default async function Entrenar({ searchParams }) {
               </form>
             </details>
           </div>
+
+          {typical.length > 0 && (
+            <div className="card" id="tipicas">
+              <h2>Lo que más preguntan en {t.label.toLowerCase()} <small className="muted">{typical.length}</small></h2>
+              <p className="muted">Son las preguntas que se repiten en los chats de tu rubro. Respondé las que apliquen con tus datos; las que no, dejalas. El asistente nunca las inventa: si no las respondés, las consulta con vos.</p>
+              <div className="stack">
+                {typical.slice(0, 6).map((q) => (
+                  <details key={q} className="card" style={{ margin: 0, background: 'var(--sunken)' }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{q}</summary>
+                    <form action={addKnowledge} style={{ marginTop: 10 }}>
+                      <input type="hidden" name="question" value={q} />
+                      <input type="hidden" name="back" value="tipicas" />
+                      <div className="field"><textarea name="answer" rows={2} maxLength={1000} required placeholder="Tu respuesta, como se la dirías a un cliente" /></div>
+                      <Submit pending="Guardando…">Guardar</Submit>
+                    </form>
+                  </details>
+                ))}
+              </div>
+              {typical.length > 6 && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Cuando respondas estas, aparecen {typical.length - 6} más.</p>}
+            </div>
+          )}
 
           <div className="card">
             <h2>Lo que le enseñaste <small className="muted">{(knowledge || []).length}</small></h2>
