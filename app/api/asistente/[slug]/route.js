@@ -214,7 +214,7 @@ export async function POST(req, { params }) {
     }
 
     const { data: history } = await admin.from('assistant_messages').select('role,text,meta').eq('conversation_id', conv.id).order('created_at', { ascending: false }).limit(16);
-    const hist = (history || []).reverse().map((m) => ({ role: m.role, text: m.meta?.audio ? `[Audio] ${m.text}` : m.text }));
+    const hist = (history || []).reverse().map((m) => ({ role: m.role, text: m.meta?.audio ? `[Audio] ${m.text}` : m.text, shown: (m.meta?.products || []).map((x) => x.name).filter(Boolean), chips: m.meta?.suggestions || [] }));
     const reply = hasAI()
       ? await aiReply(admin, bakery, access, settings, hist, conv)
       : { text: `El asistente todavía no está listo.${bakery.whatsapp_contact ? ' Escribinos por WhatsApp.' : ''}`, meta: { handoff: true, fallback: 'sin_ia', products: [], suggestions: [] }, draft: conv.order_draft };
