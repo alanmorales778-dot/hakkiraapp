@@ -7,6 +7,7 @@ import Submit from './submit';
 import { createWeekPlan, createDateCampaign, createPilotPiece } from './actions';
 import { createAdmin } from '@/lib/supabase';
 import { attribution, pilotSuggestion, nextCampaignDate, rubroDates } from '@/lib/marketing-growth';
+import { loadBrain } from '@/lib/marketing-brain';
 import MarketingLocked from './locked';
 import { KINDS, STATUS, usage } from '@/lib/marketing';
 import { MARKETING_LIMITS } from '@/lib/modules';
@@ -43,10 +44,15 @@ export default async function Marketing({ searchParams }) {
   const next = rubroDates(rubro, todayAR(), 30);
   // Resultados del mes: pedidos que entraron por el link de una publicación.
   const monthStart = `${todayAR().slice(0, 8)}01T03:00:00Z`;
-  const [attr, pilot] = await Promise.all([
+  const [attr, pilot, brain, { data: toRate }] = await Promise.all([
     attribution(supabase, bakery.id, { since: monthStart }),
     pilotSuggestion(createAdmin(), bakery).catch(() => null),
+    loadBrain(supabase, bakery),
+    supabase.from('marketing_items').select('id,title').eq('bakery_id', bakery.id).eq('status', 'publicada').is('rating', null)
+      .lt('published_at', new Date(Date.now() - 2 * 86400000).toISOString()).gte('published_at', new Date(Date.now() - 30 * 86400000).toISOString())
+      .order('published_at', { ascending: false }).limit(3),
   ]);
+  const learnedCount = (brain?.rules?.length || 0) + (brain?.insights?.length || 0);
   const topIds = Object.entries(attr.byItem).sort((a, b) => b[1].sales - a[1].sales).slice(0, 3).map(([id]) => id);
   const { data: topItems } = topIds.length ? await supabase.from('marketing_items').select('id,title,kind,clicks').in('id', topIds) : { data: [] };
   const campaign = nextCampaignDate(rubro);
@@ -64,6 +70,7 @@ export default async function Marketing({ searchParams }) {
           <p>Tu agente arma las publicaciones con los datos de tu negocio. Nada se publica sin tu OK.</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
+          <Link className="btn secondary" href="/app/marketing/aprendizaje">🧠 Lo que aprendió</Link>
           <Link className="btn secondary" href="/app/marketing/marca">Perfil de marca</Link>
           <Link className="btn secondary" href="/app/marketing/redes">Redes</Link>
           <Link className="btn secondary" href="/app/marketing/vender">Vendé este producto</Link>
@@ -111,6 +118,24 @@ export default async function Marketing({ searchParams }) {
                 <Submit pending="Armando la publicación… (hasta 30 segundos)">{pilot.days.length ? 'Armar la historia para llenar esos lugares' : `Armar una publicación de ${pilot.product.name}`}</Submit>
               </form>
             </>
+          )}
+        </div>
+      )}
+
+      {(learnedCount > 0 || (toRate || []).length > 0) && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ margin: 0 }}>🧠 Tu marketing va aprendiendo</h2>
+              <p className="muted" style={{ margin: '4px 0 0' }}>
+                {learnedCount > 0 ? `Ya usa ${brain.rules?.length || 0} ${brain.rules?.length === 1 ? 'regla' : 'reglas'} y ${brain.insights?.length || 0} ${brain.insights?.length === 1 ? 'hallazgo' : 'hallazgos'} al crear cada publicación.` : 'Contale cómo les fue a tus publicaciones y empieza a aprender.'}
+                {brain?.insights?.[0] ? ` ${brain.insights[0].text}` : ''}
+              </p>
+            </div>
+            <Link className="btn secondary" href="/app/marketing/aprendizaje">Ver qué aprendió</Link>
+          </div>
+          {(toRate || []).length > 0 && (
+            <p style={{ marginBottom: 0 }}>¿Cómo les fue? {toRate.map((t, i) => <span key={t.id}>{i ? ' · ' : ''}<Link href={`/app/marketing/pieza/${t.id}#resultado`}>{t.title}</Link></span>)}</p>
           )}
         </div>
       )}

@@ -11,6 +11,7 @@ import { reportError } from '@/lib/alerts';
 import { addDays, todayAR } from '@/lib/format';
 import { buildContext, generatePiece, planWeek, generateKit, usage, reviewPiece, KINDS, GOALS, CREATIVE } from '@/lib/marketing';
 import { rubroDates, pilotSuggestion, campaignSchedule } from '@/lib/marketing-growth';
+import { computeBrain, distillRules } from '@/lib/marketing-brain';
 import { getIgAccount, isPublicJpeg, hasInstagram } from '@/lib/instagram';
 import { STYLES, PALETTES, TEMPLATES } from '@/lib/marketing-design';
 
@@ -519,4 +520,76 @@ export async function suggestBrand() {
   if (error) back(to, { error: 'No se pudo guardar la propuesta.' });
   revalidatePath(HOME);
   back(to, { ok: 'Listo: completamos lo que faltaba con IA. Revisalo, cambiá lo que quieras y guardá.' });
+}
+
+// ---------- Memoria: calificar resultados, reglas del dueño y aprender ahora ----------
+
+const BRAIN = '/app/marketing/aprendizaje';
+const num = (fd, k) => { const v = String(fd.get(k) ?? '').replace(/\D/g, ''); return v ? Math.min(10000000, Number(v)) : null; };
+
+// «¿Cómo le fue?»: calificación rápida y, si quiere, los números de Instagram/Facebook.
+export async function ratePiece(fd) {
+  const { supabase, bakery } = await guard();
+  const item = await ownItem(supabase, bakery.id, str(fd, 'id'));
+  if (!item) back(HOME, { error: 'No encontramos esa publicación.' });
+  const to = `/app/marketing/pieza/${item.id}`;
+  const rating = Number(str(fd, 'rating'));
+  if (![1, 2, 3].includes(rating)) back(to, { error: 'Elegí cómo le fue.' });
+  if (item.status !== 'publicada') back(to, { error: 'Primero marcala como publicada.' });
+  const metrics = { ...(item.metrics || {}) };
+  for (const k of ['me_gusta', 'comentarios', 'guardados', 'compartidos', 'alcance', 'mensajes']) {
+    const v = num(fd, k);
+    if (v !== null) metrics[k] = v;
+  }
+  const nota = str(fd, 'nota', 300);
+  if (nota) metrics.nota = nota;
+  await supabase.from('marketing_items').update({ rating, rated_at: new Date().toISOString(), metrics, updated_at: new Date().toISOString() }).eq('id', item.id);
+  revalidatePath(HOME);
+  back(to, { ok: 'Gracias. Tu marketing lo tiene en cuenta desde mañana.' });
+}
+
+async function brainRow(supabase, bakeryId) {
+  const { data } = await supabase.from('marketing_brain').select('*').eq('bakery_id', bakeryId).maybeSingle();
+  return data || { bakery_id: bakeryId, rules: [], insights: [], stats: {} };
+}
+
+export async function addRule(fd) {
+  const { supabase, bakery } = await guard();
+  const texto = str(fd, 'texto', 200);
+  if (texto.length < 5) back(BRAIN, { error: 'Escribí la regla (por ejemplo: «Nunca hablés de descuentos»).' });
+  const b = await brainRow(supabase, bakery.id);
+  const rules = (b.rules || []).filter((r) => r.texto.toLowerCase() !== texto.toLowerCase());
+  if (rules.filter((r) => r.origen === 'dueño').length >= 10) back(BRAIN, { error: 'Podés tener hasta 10 reglas propias. Borrá alguna primero.' });
+  rules.unshift({ id: Math.random().toString(36).slice(2, 10), texto, tipo: 'estilo', origen: 'dueño', evidencia: 1, desde: todayAR() });
+  const { error } = await supabase.from('marketing_brain').upsert({ bakery_id: bakery.id, rules, updated_at: new Date().toISOString() }, { onConflict: 'bakery_id' });
+  if (error) back(BRAIN, { error: 'No se pudo guardar la regla.' });
+  revalidatePath(BRAIN);
+  back(BRAIN, { ok: 'Regla guardada. Se usa desde la próxima publicación.' });
+}
+
+export async function deleteRule(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'rule');
+  const b = await brainRow(supabase, bakery.id);
+  const rules = (b.rules || []).filter((r) => r.id !== id);
+  await supabase.from('marketing_brain').upsert({ bakery_id: bakery.id, rules, updated_at: new Date().toISOString() }, { onConflict: 'bakery_id' });
+  revalidatePath(BRAIN);
+  back(BRAIN, { ok: 'Regla borrada: el agente deja de usarla.' });
+}
+
+// Recalcula la memoria ya (como mucho una vez por hora; la tarea diaria lo hace sola).
+export async function learnNow() {
+  const { supabase, bakery } = await guard();
+  const b = await brainRow(supabase, bakery.id);
+  if (b.updated_at && Date.parse(b.updated_at) > Date.now() - 3600000 && b.computed_on === todayAR()) back(BRAIN, { error: 'Ya aprendió hace menos de una hora. Probá más tarde.' });
+  const admin = createAdmin();
+  const { data: rubroStats } = await admin.from('marketing_rubro_stats').select('*').limit(5000);
+  const { insights, stats } = await computeBrain(admin, bakery, { rubroStats: rubroStats || [] });
+  const next = await distillRules(admin, bakery, b).catch(() => null);
+  await admin.from('marketing_brain').upsert({
+    bakery_id: bakery.id, insights, stats, rules: next || b.rules || [], distilled_at: next ? new Date().toISOString() : b.distilled_at || null,
+    computed_on: todayAR(), updated_at: new Date().toISOString(),
+  }, { onConflict: 'bakery_id' });
+  revalidatePath(BRAIN);
+  back(BRAIN, { ok: next ? 'Listo: revisó tus resultados y tus correcciones nuevas.' : 'Listo: revisó tus resultados.' });
 }

@@ -7,6 +7,8 @@ import { generateRecurringOrders, refreshPendingSubscriptions } from '@/lib/recu
 import { reportError, heartbeat } from '@/lib/alerts';
 import { sendMorningDigests, sendTrialNotices } from '@/lib/digest';
 import { publishDue, refreshSocialTokens } from '@/lib/social-publish';
+import { runMarketingBrain } from '@/lib/marketing-brain';
+import { notify } from '@/lib/notifications';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -61,6 +63,15 @@ async function run(request) {
     await reportError('cron:redes', e);
   }
 
+  // Marketing IA aprende: recalcula la memoria de algunos negocios por pasada (cada uno una vez por día).
+  let brains = 0;
+  try {
+    brains = await runMarketingBrain(admin, { limit: 6, notify, deadline: Date.now() + 20000 });
+  } catch (e) {
+    failures.push('marketing-memoria');
+    await reportError('cron:marketing-memoria', e);
+  }
+
   const staleBefore = new Date(Date.now() - 9 * 60000).toISOString();
   const { data: bakeries } = await admin
     .from('bakeries')
@@ -83,7 +94,7 @@ async function run(request) {
     }
   }
   await heartbeat('cron', { expired, recurring, digests, social, synced: results.length, failures });
-  return NextResponse.json({ ok: failures.length === 0, expired, recurring, digests, social, synced: results.length, failures, results });
+  return NextResponse.json({ ok: failures.length === 0, expired, recurring, digests, social, brains, synced: results.length, failures, results });
 }
 
 export const GET = run;

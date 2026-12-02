@@ -6,7 +6,8 @@ import CopyLink from '../../../copy-link';
 import ConfirmButton from '../../../confirm-button';
 import Submit from '../../submit';
 import MarketingLocked from '../../locked';
-import { approvePiece, rejectPiece, requestChanges, editPiece, markPublished, deletePiece, cancelAutoPublish, setDesign } from '../../actions';
+import { approvePiece, rejectPiece, requestChanges, editPiece, markPublished, deletePiece, cancelAutoPublish, setDesign, ratePiece } from '../../actions';
+import { RATINGS, ANGLES } from '@/lib/marketing-brain';
 import { TEMPLATES, alternatives, validTemplate } from '@/lib/marketing-design';
 import { createAdmin } from '@/lib/supabase';
 import { hasInstagram, getIgAccount } from '@/lib/instagram';
@@ -138,6 +139,9 @@ export default async function Pieza({ params, searchParams }) {
         </div>
 
         <div>
+          {c.explora && ANGLES[c.explora] && (
+            <div className="alert info">🧪 <strong>Experimento:</strong> en esta publicación tu marketing prueba el ángulo «{ANGLES[c.explora]}» para aprender cómo le va a tu negocio.</div>
+          )}
           {score && (
             <div className="card">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -224,6 +228,36 @@ export default async function Pieza({ params, searchParams }) {
               <a className="btn secondary" href={it.external_url} target="_blank" rel="noreferrer">Ver la publicación ↗</a>
             </div>
           )}
+          {it.status === 'publicada' && (
+            <div className="card" id="resultado">
+              <h2>¿Cómo le fue?</h2>
+              <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>
+                {it.rating ? `Le pusiste «${RATINGS[it.rating].label}». Podés cambiarlo.` : 'Contale a tu marketing cómo funcionó: con eso aprende qué repetir y qué no. Si querés, sumá los números de Instagram o Facebook.'}
+              </p>
+              <form action={ratePiece} className="stack">
+                <input type="hidden" name="id" value={it.id} />
+                <div className="row" style={{ gap: 8 }}>
+                  {[3, 2, 1].map((r) => (
+                    <label key={r} className="btn secondary small" style={{ cursor: 'pointer' }}>
+                      <input type="radio" name="rating" value={r} defaultChecked={it.rating === r} required style={{ marginRight: 6 }} />
+                      {RATINGS[r].emoji} {RATINGS[r].label}
+                    </label>
+                  ))}
+                </div>
+                <details className="fold">
+                  <summary className="muted" style={{ fontSize: 14 }}>Sumar números (opcional)</summary>
+                  <div className="grid grid-3" style={{ gap: 8, marginTop: 8 }}>
+                    {[['me_gusta', 'Me gusta'], ['comentarios', 'Comentarios'], ['guardados', 'Guardados'], ['compartidos', 'Compartidos'], ['alcance', 'Alcance'], ['mensajes', 'Mensajes que llegaron']].map(([k, l]) => (
+                      <div className="field" key={k}><label>{l}</label><input name={k} inputMode="numeric" defaultValue={it.metrics?.[k] ?? ''} /></div>
+                    ))}
+                  </div>
+                  <div className="field"><label>¿Algo que notaste?</label><input name="nota" maxLength={300} defaultValue={it.metrics?.nota || ''} placeholder="Ej: preguntaron mucho por el precio, gustó la foto" /></div>
+                </details>
+                <Submit className="btn" pending="Guardando…">Guardar</Submit>
+              </form>
+            </div>
+          )}
+
           {it.status === 'aprobada' && !it.auto_publish && (
             <div className="card">
               <h2>Lista para publicar</h2>
