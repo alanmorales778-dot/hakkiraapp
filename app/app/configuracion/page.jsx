@@ -1,6 +1,6 @@
 import { requireBakery } from '@/lib/session';
 import {
-  saveSettings, uploadLogo, removeLogo, addCapacity, deleteCapacity, addBlocked, deleteBlocked, saveMpToken, removeMpToken, saveWhatsapp, disconnectGoogle, syncNow, rotateCalendarToken, disableCalendar, saveNotifications,
+  saveSettings, uploadLogo, removeLogo, addCapacity, deleteCapacity, addBlocked, deleteBlocked, saveMpToken, removeMpToken, saveWhatsapp, toggleWaShared, toggleAutoReminder, disconnectGoogle, syncNow, rotateCalendarToken, disableCalendar, saveNotifications,
 } from '../actions';
 import { mailEnabled } from '@/lib/notify';
 import { Flash, Locked } from '../ui';
@@ -16,6 +16,7 @@ import { vapidPublicKey } from '@/lib/webpush';
 import { prefsOf } from '@/lib/notifications';
 import Link from 'next/link';
 import { RUBROS, RUBRO_KEYS, rubroOf } from '@/lib/rubros';
+import { sharedReady, ownLineReady, botChatLink } from '@/lib/whatsapp';
 
 export default async function Configuracion({ searchParams }) {
   const sp = await searchParams;
@@ -28,6 +29,9 @@ export default async function Configuracion({ searchParams }) {
   ]);
   const categories = [...new Set((cats || []).map((c) => c.category))];
   const t = rubroOf(bakery);
+  const sharedOk = sharedReady();
+  const ownWa = ownLineReady(bakery);
+  const waLink = botChatLink(bakery);
 
   return (
     <>
@@ -295,9 +299,37 @@ export default async function Configuracion({ searchParams }) {
       <details className="card fold" id="whatsapp">
         <summary><h2>Bot de WhatsApp</h2></summary>
         {!access.whatsapp && <Locked title="Módulo Bot de WhatsApp">Activalo para que tus clientes pidan solos por WhatsApp.</Locked>}
-        <p className="muted">Usa la API oficial de WhatsApp (Meta). Necesitás un número que no esté usando la app común de WhatsApp.</p>
+        <p className="muted">Atiende por WhatsApp con el mismo cerebro que el Asistente IA: conversa, entiende audios, recomienda, arma el {t.order} y lo confirma con un botón. Lo que no sabe te lo pregunta, y todas las charlas quedan en <Link href="/app/asistente?ver=whatsapp">Asistente → WhatsApp</Link>, donde podés responder vos.</p>
+        {ownWa ? (
+          <div className="alert ok">Atiende con <strong>tu propio número</strong> de la API de WhatsApp.</div>
+        ) : bakery.wa_shared && sharedOk ? (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="alert ok">Prendido con el <strong>número de HakkiraApp</strong>. Compartí este link: abre WhatsApp con un mensaje que trae tu código, y desde ahí atiende el bot.</div>
+            <CopyField value={waLink} />
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <a className="btn secondary small" href={waLink} target="_blank" rel="noreferrer">Probarlo en mi WhatsApp ↗</a>
+              <form action={toggleWaShared}><input type="hidden" name="on" value="0" /><button className="btn secondary small">Apagar el bot</button></form>
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: 0 }}>Ponelo en tu bio de Instagram, en tus estados y en el catálogo. Tu código es <code>#{bakery.slug}</code>: si alguien escribe al número sin el link, puede mandar ese código.</p>
+          </div>
+        ) : sharedOk ? (
+          <div className="stack" style={{ gap: 10 }}>
+            <p style={{ margin: 0 }}><strong>La forma fácil:</strong> usá el número de WhatsApp de HakkiraApp. No tenés que configurar nada en Meta: prendelo y compartí tu link.</p>
+            <form action={toggleWaShared}><input type="hidden" name="on" value="1" /><button className="btn" disabled={!access.whatsapp}>Prender el bot con el número de HakkiraApp</button></form>
+          </div>
+        ) : (
+          <div className="alert info">El número de WhatsApp de HakkiraApp todavía no está habilitado. Mientras tanto podés conectar tu propio número (abajo).</div>
+        )}
+        <div className="field" style={{ marginTop: 14 }}>
+          <form action={toggleAutoReminder} className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input type="hidden" name="on" value={bakery.auto_reminder === false ? '1' : '0'} />
+            <span>Recordatorio automático el día antes: <strong>{bakery.auto_reminder === false ? 'apagado' : 'prendido'}</strong>. Sale entre las 10 y las 20 h por WhatsApp (si el cliente habló con el bot o hay plantilla aprobada) o por mail; si no se puede, te avisamos para que lo mandes con un toque.</span>
+            <button className="btn secondary small">{bakery.auto_reminder === false ? 'Prenderlo' : 'Apagarlo'}</button>
+          </form>
+        </div>
         <details style={{ margin: '12px 0' }}>
-          <summary>Paso a paso para conectarlo</summary>
+          <summary>Avanzado: conectar mi propio número (API de Meta)</summary>
+          <p className="muted">Necesitás un número que no esté usando la app común de WhatsApp.</p>
           <ol>
             <li>En <a href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">Meta for Developers</a> creá una app tipo «Empresa» y agregá el producto WhatsApp.</li>
             <li>En WhatsApp → Configuración de la API, agregá tu número y copiá el <strong>Identificador del número de teléfono</strong>.</li>
@@ -305,15 +337,15 @@ export default async function Configuracion({ searchParams }) {
             <li>En WhatsApp → Configuración → Webhook, pegá la URL <code>{appUrl()}/api/whatsapp/webhook</code> y el token de verificación <code>{process.env.WHATSAPP_VERIFY_TOKEN || '(pendiente de configurar)'}</code>. Suscribite al campo <strong>messages</strong>.</li>
             <li>Opcional pero recomendado: copiá la Clave secreta de la app (Configuración → Básica) para validar los mensajes.</li>
           </ol>
+          <form action={saveWhatsapp}>
+            <div className="grid grid-3">
+              <div className="field"><label>ID del número de teléfono</label><input name="wa_phone_number_id" defaultValue={bakery.wa_phone_number_id || ''} /></div>
+              <div className="field"><label>Token de acceso {bakery.wa_token_enc ? '(guardado)' : ''}</label><input name="wa_token" type="password" autoComplete="off" placeholder={bakery.wa_token_enc ? '•••••• (dejar vacío para no cambiar)' : ''} /></div>
+              <div className="field"><label>Clave secreta de la app {bakery.wa_app_secret_enc ? '(guardada)' : ''}</label><input name="wa_app_secret" type="password" autoComplete="off" /></div>
+            </div>
+            <button className="btn">Guardar WhatsApp</button>
+          </form>
         </details>
-        <form action={saveWhatsapp}>
-          <div className="grid grid-3">
-            <div className="field"><label>ID del número de teléfono</label><input name="wa_phone_number_id" defaultValue={bakery.wa_phone_number_id || ''} /></div>
-            <div className="field"><label>Token de acceso {bakery.wa_token_enc ? '(guardado)' : ''}</label><input name="wa_token" type="password" autoComplete="off" placeholder={bakery.wa_token_enc ? '•••••• (dejar vacío para no cambiar)' : ''} /></div>
-            <div className="field"><label>Clave secreta de la app {bakery.wa_app_secret_enc ? '(guardada)' : ''}</label><input name="wa_app_secret" type="password" autoComplete="off" /></div>
-          </div>
-          <button className="btn">Guardar WhatsApp</button>
-        </form>
       </details>
       <p className="muted" style={{ fontSize: 13, marginTop: 20 }}>
         <Link href="/app/actividad">Ver la actividad de tu cuenta</Link> · <a href="/nueva-clave">Cambiar mi contraseña</a>

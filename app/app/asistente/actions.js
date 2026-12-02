@@ -6,6 +6,17 @@ import { requireBakery } from '@/lib/session';
 import { hasAI } from '@/lib/ai';
 import { createAdmin } from '@/lib/supabase';
 import { memoryKeys, extractProposals } from '@/lib/assistant';
+import { sendOwnerMessage } from '@/lib/wa-assistant';
+import { waMeLink } from '@/lib/customers';
+
+// Charlas de WhatsApp: el mensaje del dueño también tiene que llegarle al cliente por WhatsApp.
+async function deliverWa(bakery, conv, text) {
+  if (conv?.channel !== 'whatsapp') return null;
+  const r = await sendOwnerMessage(bakery, conv, text);
+  if (r.ok) return null;
+  if (r.reason === 'ventana') return 'Pasaron más de 24 h desde el último mensaje del cliente: WhatsApp no deja que el bot le escriba. Escribile desde tu WhatsApp.';
+  return `No se pudo mandar por WhatsApp${r.message ? ` (${r.message})` : ''}. Escribile desde tu WhatsApp.`;
+}
 
 const HOME = '/app/asistente';
 const internal = (path) => (typeof path === 'string' && path.startsWith('/app/asistente') && !path.startsWith('//') ? path : HOME);
@@ -25,7 +36,7 @@ const isUuid = (v) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 
 async function guard() {
   const ctx = await requireBakery();
-  if (!ctx.access.assistant) back('/app/asistente', { error: 'Activá el módulo Asistente IA para usarlo.' });
+  if (!ctx.access.assistant && !ctx.access.whatsapp) back('/app/asistente', { error: 'Activá el módulo Asistente IA o el Bot de WhatsApp para usarlo.' });
   return ctx;
 }
 
@@ -107,10 +118,14 @@ export async function teachAnswer(fd) {
   if (!answer) back(from, { error: 'Escribí la respuesta.' });
   await supabase.from('assistant_knowledge').insert({ bakery_id: bakery.id, question, answer, source: 'aprendida' });
   await supabase.from('assistant_messages').update({ learned: true }).eq('id', msg.id);
+  let waError = null;
   if (fd.get('send') === 'on') {
     await supabase.from('assistant_messages').insert({ conversation_id: msg.conversation_id, bakery_id: bakery.id, role: 'dueno', text: answer });
     await supabase.from('assistant_conversations').update({ last_message_at: new Date().toISOString(), unread_owner: false }).eq('id', msg.conversation_id);
+    const { data: conv } = await supabase.from('assistant_conversations').select('*').eq('id', msg.conversation_id).maybeSingle();
+    waError = await deliverWa(bakery, conv, answer);
   }
+  if (waError) back(from, { error: `Aprendido, pero: ${waError}` });
   back(from, { ok: fd.get('send') === 'on' ? 'Aprendido y enviado al cliente.' : 'Aprendido. La próxima vez responde solo.' });
 }
 
@@ -130,7 +145,7 @@ export async function ownerReply(fd) {
   if (!isUuid(id)) back(HOME);
   const text = str(fd, 'text', 1500);
   if (!text) back(from, { error: 'Escribí el mensaje.' });
-  const { data: conv } = await supabase.from('assistant_conversations').select('id,messages_count').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
+  const { data: conv } = await supabase.from('assistant_conversations').select('*').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
   if (!conv) back(HOME, { error: 'No encontré esa conversación.' });
   await supabase.from('assistant_messages').insert({ conversation_id: id, bakery_id: bakery.id, role: 'dueno', text });
   await supabase.from('assistant_conversations').update({
@@ -142,6 +157,11 @@ export async function ownerReply(fd) {
   if (fd.get('save') === 'on') {
     const question = str(fd, 'question', 300) || null;
     await supabase.from('assistant_knowledge').insert({ bakery_id: bakery.id, question, answer: text.slice(0, 1000), source: 'aprendida' });
+  }
+  const waError = await deliverWa(bakery, conv, text);
+  if (waError) {
+    const link = conv.customer_phone ? waMeLink(conv.customer_phone, text) : null;
+    back(from, { error: `${waError}${link ? ` ${link}` : ''}` });
   }
   back(from, { ok: fd.get('save') === 'on' ? 'Enviado y guardado para la próxima.' : 'Enviado. La IA queda en pausa en esta charla por 12 horas.' });
 }
@@ -281,4 +301,44 @@ export async function discardAllProposals() {
   const { supabase, bakery } = await guard();
   await supabase.from('assistant_proposals').delete().eq('bakery_id', bakery.id);
   back(LEARN, { ok: 'Descartadas todas.' });
+}
+
+// ---------- Corregir una respuesta ----------
+// El dueño dice cómo tendría que haber respondido: queda guardado para esa pregunta y el entrenador
+// diario saca de ahí una forma de atender mejor.
+export async function correctReply(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'message_id');
+  if (!isUuid(id)) back(HOME);
+  const better = str(fd, 'better', 1000);
+  const { data: msg } = await supabase.from('assistant_messages').select('id,conversation_id,text,created_at').eq('id', id).eq('bakery_id', bakery.id).eq('role', 'ia').maybeSingle();
+  if (!msg) back(HOME, { error: 'No encontré esa respuesta.' });
+  const from = `${HOME}/${msg.conversation_id}`;
+  if (!better) back(from, { error: 'Escribí cómo tendría que haber respondido.' });
+  const { data: prev } = await supabase.from('assistant_messages').select('text').eq('conversation_id', msg.conversation_id).eq('role', 'cliente').lt('created_at', msg.created_at).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const { error } = await supabase.from('assistant_feedback').insert({ bakery_id: bakery.id, message_id: msg.id, customer_text: prev?.text?.slice(0, 600) || null, bad_text: msg.text.slice(0, 2000), better_text: better });
+  if (error) back(from, { error: 'No se pudo guardar. Probá de nuevo.' });
+  if (prev?.text) await supabase.from('assistant_knowledge').insert({ bakery_id: bakery.id, question: prev.text.slice(0, 300), answer: better, source: 'correccion' });
+  back(from, { ok: 'Corrección guardada: ya la usa para esa pregunta.' });
+}
+
+// Lecciones que sacó el entrenador: el dueño puede borrar las que no le gustan.
+export async function deleteLesson(fd) {
+  const { supabase, bakery } = await guard();
+  const id = str(fd, 'id');
+  if (isUuid(id)) await supabase.from('assistant_lessons').update({ active: false }).eq('id', id).eq('bakery_id', bakery.id);
+  back(`${HOME}/entrenar#aprendio`, { ok: 'Listo: ya no la aplica.' });
+}
+
+// Correr el entrenador ahora (una vez por día por negocio).
+export async function runCoachNow() {
+  const { bakery } = await guard();
+  if (!hasAI()) back(`${HOME}/entrenar#aprendio`, { error: 'La IA no está configurada en el servidor.' });
+  const { reviewBakery } = await import('@/lib/assistant-coach');
+  const r = await reviewBakery(createAdmin(), bakery, { force: true }).catch(() => null);
+  if (!r) back(`${HOME}/entrenar#aprendio`, { error: 'No se pudo revisar ahora. Probá más tarde.' });
+  if (r.skipped === 'sin_charlas') back(`${HOME}/entrenar#aprendio`, { ok: 'No hay charlas nuevas para revisar.' });
+  if (r.skipped === 'sin_ia') back(`${HOME}/entrenar#aprendio`, { error: 'Llegaste al límite de revisiones por hoy.' });
+  if (r.skipped) back(`${HOME}/entrenar#aprendio`, { error: 'No se pudo revisar ahora. Probá más tarde.' });
+  back(`${HOME}/entrenar#aprendio`, { ok: `Revisé ${r.convs} ${r.convs === 1 ? 'charla' : 'charlas'}: ${r.lessons} ${r.lessons === 1 ? 'mejora nueva' : 'mejoras nuevas'}${r.proposals ? ` y ${r.proposals} respuestas tuyas para aprobar` : ''}.` });
 }

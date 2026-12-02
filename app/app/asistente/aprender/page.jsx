@@ -12,7 +12,7 @@ const SOURCE = { whatsapp: 'De WhatsApp', charlas: 'De tus charlas', texto: 'De 
 export default async function Aprender({ searchParams }) {
   const sp = await searchParams;
   const { supabase, bakery, access } = await requireBakery();
-  if (!access.assistant) {
+  if (!access.assistant && !access.whatsapp) {
     return (
       <>
         <div className="page-head"><div><h1>Aprender de chats viejos</h1></div></div>

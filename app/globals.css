@@ -1424,6 +1424,12 @@ input.switch:focus-visible { box-shadow: var(--ring); }
 .asst-fab:hover { transform: translateY(-2px); }
 .asst-fab:focus-visible { outline: none; box-shadow: var(--ring); }
 .asst-fab.lift { bottom: calc(92px + env(safe-area-inset-bottom)); }
+/* En el celular el botón es un círculo chico pegado al borde, para no tapar campos ni botones. */
+@media (max-width: 640px) {
+  .asst-fab { right: 12px; height: 48px; width: 48px; padding: 0; justify-content: center; }
+  .asst-fab span { display: none; }
+  .asst-fab.lift { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
 .asst-panel { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; width: min(390px, calc(100vw - 32px)); height: min(620px, calc(100dvh - 32px)); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg); overflow: hidden; animation: asst-in .22s var(--ease); }
 .asst-panel.inline { position: static; width: 100%; height: 520px; animation: none; box-shadow: none; }
 @keyframes asst-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }

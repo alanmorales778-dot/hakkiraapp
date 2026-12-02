@@ -9,8 +9,10 @@ import { sendMorningDigests, sendTrialNotices } from '@/lib/digest';
 import { publishDue, refreshSocialTokens } from '@/lib/social-publish';
 import { runMarketingBrain } from '@/lib/marketing-brain';
 import { notify } from '@/lib/notifications';
+import { sendDayBeforeReminders, nudgeAbandonedDrafts, cleanupWaSeen } from '@/lib/assistant-followup';
+import { runAssistantCoach } from '@/lib/assistant-coach';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 export const dynamic = 'force-dynamic';
 
 // Se llama cada 10 minutos (pg_cron en Supabase o Vercel Cron):
@@ -72,6 +74,24 @@ async function run(request) {
     await reportError('cron:marketing-memoria', e);
   }
 
+  // Bot: recordatorio del día antes, pedidos armados sin confirmar y entrenamiento diario del asistente.
+  let bot = { reminders: 0, nudges: 0, coached: 0 };
+  try {
+    const r = await sendDayBeforeReminders(admin, { deadline: Date.now() + 12000 });
+    bot.reminders = r.sent;
+    bot.nudges = await nudgeAbandonedDrafts(admin);
+    await cleanupWaSeen(admin);
+  } catch (e) {
+    failures.push('bot-seguimiento');
+    await reportError('cron:bot-seguimiento', e);
+  }
+  try {
+    bot.coached = await runAssistantCoach(admin, { limit: 3, notify, deadline: Date.now() + 15000 });
+  } catch (e) {
+    failures.push('asistente-entrenador');
+    await reportError('cron:asistente-entrenador', e);
+  }
+
   const staleBefore = new Date(Date.now() - 9 * 60000).toISOString();
   const { data: bakeries } = await admin
     .from('bakeries')
@@ -93,8 +113,8 @@ async function run(request) {
       await reportError('cron:sync-drive', e, { bakeryId: b.id });
     }
   }
-  await heartbeat('cron', { expired, recurring, digests, social, synced: results.length, failures });
-  return NextResponse.json({ ok: failures.length === 0, expired, recurring, digests, social, brains, synced: results.length, failures, results });
+  await heartbeat('cron', { expired, recurring, digests, social, bot, synced: results.length, failures });
+  return NextResponse.json({ ok: failures.length === 0, expired, recurring, digests, social, brains, bot, synced: results.length, failures, results });
 }
 
 export const GET = run;

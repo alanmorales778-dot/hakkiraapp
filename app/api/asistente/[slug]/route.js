@@ -9,14 +9,11 @@
 import { NextResponse } from 'next/server';
 import { createAdmin, createClient } from '@/lib/supabase';
 import { moduleAccess, ASSISTANT_LIMITS } from '@/lib/modules';
-import { loadSettings, monthUsage, aiReply, publicMessages, newToken, transcribe, saveMemory, buildContext, evaluateDraft } from '@/lib/assistant';
-import { createOrder } from '@/lib/orders';
-import { pushStockToSheet } from '@/lib/sheets';
+import { loadSettings, monthUsage, aiReply, publicMessages, newToken, transcribe, saveMemory } from '@/lib/assistant';
+import { addMessage, confirmDraftOrder, alertOwner } from '@/lib/assistant-chat';
 import { notify } from '@/lib/notifications';
-import { notifyOwner } from '@/lib/notify';
 import { reportError } from '@/lib/alerts';
 import { hasAI } from '@/lib/ai';
-import { money } from '@/lib/format';
 import { ATTR_COOKIE, attributionFromCookie } from '@/lib/marketing-growth';
 import { clientIp, allow, allowOrder, LIMITS, TOO_MANY } from '@/lib/antispam';
 
@@ -66,65 +63,12 @@ export async function GET(req, { params }) {
   return json({ messages: publicMessages(data), status: conv.status, contact: !!(conv.customer_phone || conv.customer_name) });
 }
 
-async function addMessage(admin, conv, bakery, role, text, meta = {}) {
-  const { data } = await admin.from('assistant_messages').insert({ conversation_id: conv.id, bakery_id: bakery.id, role, text, meta }).select().single();
-  return data;
-}
-
 // El cliente tocó «Confirmar pedido»: se valida todo de nuevo y se crea el pedido real.
 async function confirmOrder(admin, bakery, access, conv, slug, attr = null) {
   if (!access.base) return json({ error: 'no_orders' }, 403);
   if (conv.order_id) return json({ error: 'ya_pedido' }, 409);
-  const draft = conv.order_draft;
-  const ctx = await buildContext(admin, bakery, access);
-  const ev = draft ? await evaluateDraft(admin, bakery, ctx, draft) : null;
-  if (!ev?.summary) {
-    const msg = await addMessage(admin, conv, bakery, 'ia', `Todavía falta: ${ev?.missing?.join(', ') || 'elegir el producto'}${ev?.problems?.length ? ` (${ev.problems.join('; ')})` : ''}. Contame y lo completamos.`, {});
-    return json({ messages: publicMessages([msg]) });
-  }
-  const product = ctx.byId.get(ev.draft.product_id);
-  const d = ev.draft;
-  // En «Probalo» (charla de prueba del dueño) no se crea un pedido real.
-  if (conv.channel === 'prueba') {
-    const msg = await addMessage(admin, conv, bakery, 'ia', `Así quedaría: con un cliente real acá se crea el pedido${ev.summary.payOnline ? ` y le mando el link de Mercado Pago para pagar la seña de ${money(ev.summary.deposit)}` : ''}. Es una prueba: no se creó nada.`, {});
-    await admin.from('assistant_conversations').update({ order_draft: null }).eq('id', conv.id);
-    return json({ messages: publicMessages([msg]) });
-  }
-  let order;
-  try {
-    order = await createOrder(admin, bakery, product, {
-      quantity: d.quantity || 1,
-      date: d.date,
-      slot: d.slot || '',
-      fulfillment: d.fulfillment || 'retiro',
-      address: d.address || '',
-      customer_name: d.name,
-      customer_phone: d.phone,
-      notes: d.notes ? `${d.notes} (pedido por el asistente)` : 'Pedido por el asistente del catálogo',
-      selectedOptions: d.options || {},
-      channel: 'asistente',
-      marketing_item_id: attr,
-    });
-  } catch (e) {
-    const msg = await addMessage(admin, conv, bakery, 'ia', `No pude hacer el pedido: ${e.message} ¿Probamos con otra fecha u opción?`, {});
-    await admin.from('assistant_conversations').update({ order_draft: { ...d, date: undefined, slot: undefined } }).eq('id', conv.id);
-    return json({ messages: publicMessages([msg]) });
-  }
-  await pushStockToSheet(admin, bakery, [product.id]).catch(() => {});
-  if (!order.payment_url) await notifyOwner(admin, bakery, order, 'nuevo');
-  const statusUrl = `/c/${slug}/pedido/${order.id}?t=${order.public_token}`;
-  const pay = order.payment_url && order.status === 'pendiente_sena';
-  const text = pay
-    ? `¡Listo, ${d.name}! Tu pedido quedó reservado. Para confirmarlo pagá la seña de ${money(order.deposit_amount)} con Mercado Pago.`
-    : order.status === 'pendiente_sena' && order.deposit_amount > 0
-      ? `¡Listo, ${d.name}! Tu pedido quedó anotado. ${bakery.name} te va a escribir para coordinar la seña de ${money(order.deposit_amount)}.`
-      : `¡Listo, ${d.name}! Tu pedido quedó confirmado. Podés ver el detalle cuando quieras.`;
-  const msg = await addMessage(admin, conv, bakery, 'ia', text, { orderDone: { statusUrl, payUrl: pay ? order.payment_url : null, deposit: order.deposit_amount, total: order.total } });
-  await admin.from('assistant_conversations').update({
-    order_id: order.id, order_draft: null, customer_name: d.name, customer_phone: d.phone, status: 'resuelta', last_message_at: new Date().toISOString(),
-  }).eq('id', conv.id);
-  await saveMemory(admin, bakery, { ...conv, customer_phone: d.phone }, d, [], d.name).catch(() => {});
-  return json({ messages: publicMessages([msg]), order: { statusUrl, payUrl: pay ? order.payment_url : null } });
+  const r = await confirmDraftOrder(admin, bakery, access, conv, { attr });
+  return json({ messages: publicMessages([r.message]), ...(r.order ? { order: { statusUrl: r.statusUrl, payUrl: r.payUrl } } : {}) });
 }
 
 export async function POST(req, { params }) {
@@ -142,7 +86,8 @@ export async function POST(req, { params }) {
   const test = body?.test === true;
   if (test && !(await isOwner(bakery))) return json({ error: 'forbidden' }, 403);
   const settings = await loadSettings(admin, bakery.id);
-  if (!access.assistant || (!settings.enabled && !test)) return json({ error: 'off' }, 403);
+  // «Probalo» también sirve a quien tiene solo el Bot de WhatsApp (es el mismo cerebro).
+  if ((!access.assistant && !(test && access.whatsapp)) || (!settings.enabled && !test)) return json({ error: 'off' }, 403);
 
   const ip = test ? null : await clientIp();
   try {
@@ -243,14 +188,7 @@ export async function POST(req, { params }) {
     if (!test) await saveMemory(admin, bakery, conv, reply.draft, reply.remember, reply.name).catch(() => {});
 
     // Aviso al dueño la primera vez que la charla lo necesita o que la IA no supo algo.
-    if (conv.channel === 'catalogo' && conv.status !== 'necesita' && (needs || reply.meta.unknown)) {
-      await notify(admin, bakery, {
-        kind: 'asistente',
-        title: needs ? 'Un cliente del chat te necesita' : 'El asistente no supo responder algo',
-        body: (reply.meta.question || text).slice(0, 200),
-        url: `/app/asistente/${conv.id}`,
-      });
-    }
+    await alertOwner(admin, bakery, conv, reply, text);
 
     return json({ c: conv.id, t: conv.token, messages: publicMessages([mine, theirs]), askContact: needs && settings.ask_contact && !conv.customer_phone });
   } catch (e) {

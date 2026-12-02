@@ -6,14 +6,34 @@ import AssistantLocked from './locked';
 import Submit from '../marketing/submit';
 import { teachAnswer, dismissUnknown, toggleEnabled } from './actions';
 import { loadSettings, monthUsage, STATUS } from '@/lib/assistant';
-import { whenLabel } from '@/lib/format';
+import { whenLabel, money } from '@/lib/format';
 
-const FILTERS = { necesita: 'Te necesitan', todas: 'Todas', resuelta: 'Resueltas', prueba: 'Pruebas' };
+// Resultados de los últimos 7 días: charlas, pedidos cerrados, lo vendido y lo atendido fuera de horario (20 a 9 h).
+async function weekResults(db, bakeryId) {
+  const since = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const { data: convs } = await db.from('assistant_conversations').select('id,channel,order_id,order_draft,created_at')
+    .eq('bakery_id', bakeryId).in('channel', ['catalogo', 'whatsapp']).gte('created_at', since).limit(1000);
+  const list = convs || [];
+  const ids = list.map((c) => c.order_id).filter(Boolean);
+  const { data: orders } = ids.length ? await db.from('orders').select('total,status').in('id', ids) : { data: [] };
+  const ok = (orders || []).filter((o) => o.status !== 'cancelado' && o.status !== 'vencido');
+  const hour = (iso) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(iso)));
+  return {
+    convs: list.length,
+    wa: list.filter((c) => c.channel === 'whatsapp').length,
+    orders: ok.length,
+    sold: ok.reduce((t, o) => t + (Number(o.total) || 0), 0),
+    abandoned: list.filter((c) => c.order_draft && !c.order_id).length,
+    after: list.filter((c) => { const h = hour(c.created_at); return h >= 20 || h < 9; }).length,
+  };
+}
+
+const FILTERS = { necesita: 'Te necesitan', todas: 'Todas', whatsapp: 'WhatsApp', catalogo: 'Catálogo', resuelta: 'Resueltas', prueba: 'Pruebas' };
 
 export default async function Asistente({ searchParams }) {
   const sp = await searchParams;
   const { supabase, bakery, access } = await requireBakery();
-  if (!access.assistant) {
+  if (!access.assistant && !access.whatsapp) {
     return (
       <>
         <div className="page-head"><div><h1>Asistente IA</h1><p>Atiende tu catálogo cuando vos no podés.</p></div></div>
@@ -27,18 +47,21 @@ export default async function Asistente({ searchParams }) {
   let q = supabase.from('assistant_conversations').select('id,status,channel,customer_name,customer_phone,unread_owner,last_message_at,messages_count,paused_until')
     .eq('bakery_id', bakery.id).order('last_message_at', { ascending: false }).limit(60);
   if (ver === 'prueba') q = q.eq('channel', 'prueba');
-  else q = q.eq('channel', 'catalogo');
+  else if (ver === 'whatsapp' || ver === 'catalogo') q = q.eq('channel', ver);
+  else q = q.in('channel', ['catalogo', 'whatsapp']);
   if (ver === 'necesita' || ver === 'resuelta') q = q.eq('status', ver);
 
   const [settings, usage, { data: convs }, { count: needCount }, { data: unknown }, { count: knowCount }, { count: aiCount }] = await Promise.all([
     loadSettings(supabase, bakery.id),
     monthUsage(supabase, bakery.id, access),
     q,
-    supabase.from('assistant_conversations').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('channel', 'catalogo').eq('status', 'necesita'),
+    supabase.from('assistant_conversations').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).in('channel', ['catalogo', 'whatsapp']).eq('status', 'necesita'),
     supabase.from('assistant_messages').select('id,conversation_id,meta,created_at').eq('bakery_id', bakery.id).eq('role', 'ia').eq('learned', false).eq('meta->>unknown', 'true').order('created_at', { ascending: false }).limit(10),
     supabase.from('assistant_knowledge').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id),
-    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('channel', 'asistente').gte('created_at', `${new Date().toISOString().slice(0, 7)}-01`),
+    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).in('channel', ['asistente', 'whatsapp']).gte('created_at', `${new Date().toISOString().slice(0, 7)}-01`),
   ]);
+  const week = await weekResults(supabase, bakery.id);
+  const { data: review } = await supabase.from('assistant_reviews').select('stats,history').eq('bakery_id', bakery.id).maybeSingle();
 
   // Último mensaje de cada charla para mostrar en la lista.
   const ids = (convs || []).map((c) => c.id);
@@ -72,6 +95,18 @@ export default async function Asistente({ searchParams }) {
         <div className="alert info"><strong>Primer paso:</strong> ya conoce tus productos, precios y condiciones. Enseñale lo que te preguntan siempre (envíos, sin TACC, formas de pago…) o <Link href="/app/asistente/aprender">que aprenda de tus chats de WhatsApp →</Link></div>
       ) : null}
       {access.assistantOnly && <div className="alert info">Tu catálogo muestra tus productos y el asistente, pero no toma pedidos online: el asistente manda a los clientes a tu WhatsApp. Con la Base, además reservan y pagan la seña solos. <Link href="/app/plan">Ver planes →</Link></div>}
+
+      <div className="card" id="resultados">
+        <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>Esta semana tu asistente…</h2>
+          {review?.stats?.score ? <span className="badge">Fluidez {'★'.repeat(review.stats.score)}{'☆'.repeat(5 - review.stats.score)}</span> : null}
+        </div>
+        <p style={{ fontSize: 17, margin: '10px 0 6px' }}>
+          atendió <strong>{week.convs} {week.convs === 1 ? 'charla' : 'charlas'}</strong>{week.wa ? <> ({week.wa} por WhatsApp)</> : null}, cerró <strong>{week.orders} {week.orders === 1 ? 'pedido' : 'pedidos'}</strong> por <strong>{money(week.sold)}</strong>{week.after ? <> y respondió <strong>{week.after}</strong> fuera de tu horario</> : null}.
+        </p>
+        {week.convs > 0 && <p className="muted" style={{ margin: 0 }}>{week.convs ? `${Math.round((week.orders / week.convs) * 100)} % de las charlas terminaron en pedido.` : ''}{week.abandoned ? ` ${week.abandoned} armaron el pedido y no lo confirmaron (les recordamos por WhatsApp cuando se puede).` : ''}</p>}
+        {review?.stats?.summary && <p className="muted" style={{ margin: '8px 0 0' }}><strong>Lo que vio el entrenador:</strong> {review.stats.summary} <Link href="/app/asistente/entrenar#aprendio">Ver lo que aprendió →</Link></p>}
+      </div>
 
       <div className="kpis">
         <div className="card kpi"><span className="l">Conversaciones este mes</span><span className="v">{usage.used} <small style={{ display: 'inline' }}>de {usage.limit}</small></span></div>
@@ -131,7 +166,7 @@ export default async function Asistente({ searchParams }) {
                 <Link key={c.id} href={`/app/asistente/${c.id}`} className="asst-row">
                   {c.unread_owner ? <span className="asst-unread" aria-label="Sin leer" /> : <span style={{ width: 8 }} />}
                   <span className="mid">
-                    <span className="who">{c.customer_name || (c.channel === 'prueba' ? 'Tu prueba' : 'Cliente del catálogo')}{c.customer_phone ? ` · ${c.customer_phone}` : ''}</span>
+                    <span className="who">{c.channel === 'whatsapp' ? '🟢 ' : ''}{c.customer_name || (c.channel === 'prueba' ? 'Tu prueba' : c.channel === 'whatsapp' ? 'Cliente de WhatsApp' : 'Cliente del catálogo')}{c.customer_phone ? ` · ${c.customer_phone}` : ''}</span>
                     <span className="snip">{last ? `${last.role === 'cliente' ? '' : last.role === 'dueno' ? 'Vos: ' : 'IA: '}${last.text}` : '—'}</span>
                   </span>
                   {paused ? <span className="badge">Atendés vos</span> : <span className={`badge ${c.status === 'necesita' ? 'warn' : c.status === 'resuelta' ? 'ok' : ''}`}>{STATUS[c.status]}</span>}

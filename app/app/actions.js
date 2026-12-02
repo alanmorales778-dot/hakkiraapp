@@ -255,6 +255,22 @@ export async function saveWhatsapp(fd) {
   back('/app/configuracion', { ok: phoneId ? 'WhatsApp guardado.' : 'WhatsApp desconectado.' });
 }
 
+// Bot con el número compartido de HakkiraApp: no hay que configurar nada en Meta.
+export async function toggleWaShared(fd) {
+  const { supabase, bakery, access } = await requireBakery();
+  const on = str(fd, 'on') === '1';
+  if (on && !access.whatsapp) back('/app/configuracion#whatsapp', { error: 'Activá el módulo Bot de WhatsApp para prenderlo.' });
+  await supabase.from('bakeries').update({ wa_shared: on }).eq('id', bakery.id);
+  back('/app/configuracion#whatsapp', { ok: on ? 'Bot prendido. Compartí tu link de WhatsApp.' : 'Bot apagado.' });
+}
+
+export async function toggleAutoReminder(fd) {
+  const { supabase, bakery } = await requireBakery();
+  const on = str(fd, 'on') === '1';
+  await supabase.from('bakeries').update({ auto_reminder: on }).eq('id', bakery.id);
+  back('/app/configuracion#whatsapp', { ok: on ? 'Recordatorio automático prendido.' : 'Recordatorio automático apagado.' });
+}
+
 export async function disconnectGoogle() {
   const { supabase, bakery } = await requireBakery();
   await supabase

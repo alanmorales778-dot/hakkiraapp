@@ -97,6 +97,18 @@ function OrderCard({ o, onConfirm, onChange, busy, done }) {
 // Chat del Asistente IA. En el catálogo es un botón flotante que abre el panel;
 // en la app (inline + test) es la ventana «Probá tu asistente».
 export default function AssistantChat({ slug, botName, bizName, logoUrl, greeting, starters = [], wa, test = false, inline = false, lift = false }) {
+  // En el celular, mientras el cliente completa un campo del formulario, el botón «Preguntá» se esconde
+  // para no tapar lo que está escribiendo.
+  const [fieldFocus, setFieldFocus] = useState(false);
+  useEffect(() => {
+    if (inline) return undefined;
+    const isField = (el) => el && el.matches?.('input, textarea, select') && !el.closest?.('.asst-panel');
+    const onIn = (e) => { if (isField(e.target) && window.innerWidth < 760) setFieldFocus(true); };
+    const onOut = () => setTimeout(() => { if (!isField(document.activeElement)) setFieldFocus(false); }, 120);
+    document.addEventListener('focusin', onIn);
+    document.addEventListener('focusout', onOut);
+    return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); };
+  }, [inline]);
   const [open, setOpen] = useState(inline);
   const [conv, setConv] = useState(null);
   const [msgs, setMsgs] = useState([]);
@@ -386,7 +398,7 @@ export default function AssistantChat({ slug, botName, bizName, logoUrl, greetin
   return (
     <>
       {open && panel}
-      {!open && (
+      {!open && !fieldFocus && (
         <button type="button" className={`asst-fab ${lift ? 'lift' : ''}`} onClick={() => setOpen(true)} aria-label={`Abrir el chat con ${botName}`}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" /></svg>
           <span>Preguntá</span>

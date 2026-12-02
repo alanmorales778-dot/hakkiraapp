@@ -4,7 +4,9 @@ import { Flash } from '../../ui';
 import Submit from '../../marketing/submit';
 import AssistantLocked from '../locked';
 import AssistantChat from '@/app/c/[slug]/assistant-chat';
-import { saveSettings, addKnowledge, updateKnowledge, deleteKnowledge } from '../actions';
+import { saveSettings, addKnowledge, updateKnowledge, deleteKnowledge, deleteLesson, runCoachNow } from '../actions';
+import { learnedRubroFaqs } from '@/lib/assistant-coach';
+import { whenLabel } from '@/lib/format';
 import { loadSettings, defaultGreeting, starterSuggestions } from '@/lib/assistant';
 import { rubroOf } from '@/lib/rubros';
 import { pendingRubroFaqs } from '@/lib/assistant-rubros';
@@ -12,12 +14,12 @@ import { money } from '@/lib/format';
 
 export const maxDuration = 60;
 
-const SOURCE = { manual: 'Cargada por vos', aprendida: 'Aprendida de una charla', nota: 'Nota' };
+const SOURCE = { manual: 'Cargada por vos', aprendida: 'Aprendida de una charla', nota: 'Nota', correccion: 'Tu corrección' };
 
 export default async function Entrenar({ searchParams }) {
   const sp = await searchParams;
   const { supabase, bakery, access } = await requireBakery();
-  if (!access.assistant) {
+  if (!access.assistant && !access.whatsapp) {
     return (
       <>
         <div className="page-head"><div><h1>Entrenar al asistente</h1></div></div>
@@ -26,17 +28,20 @@ export default async function Entrenar({ searchParams }) {
     );
   }
   const t = rubroOf(bakery);
-  const [settings, { data: knowledge }, { count: productCount }] = await Promise.all([
+  const [settings, { data: knowledge }, { count: productCount }, { data: lessons }, { data: review }, learned] = await Promise.all([
     loadSettings(supabase, bakery.id),
     supabase.from('assistant_knowledge').select('*').eq('bakery_id', bakery.id).order('created_at', { ascending: false }).limit(200),
     supabase.from('products').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).eq('visible', true).not('sheet_row', 'is', null),
+    supabase.from('assistant_lessons').select('id,kind,text,evidence,created_at').eq('bakery_id', bakery.id).eq('active', true).order('created_at', { ascending: false }).limit(15),
+    supabase.from('assistant_reviews').select('stats,history,reviewed_on').eq('bakery_id', bakery.id).maybeSingle(),
+    learnedRubroFaqs(supabase, rubroOf(bakery).key).catch(() => []),
   ]);
   const name = settings.name || 'Asistente';
   const waDigits = String(bakery.whatsapp_contact || '').replace(/\D/g, '');
   const wa = waDigits ? `https://wa.me/${waDigits.startsWith('54') ? waDigits : `549${waDigits.replace(/^0/, '')}`}` : null;
   const notes = (knowledge || []).filter((k) => !k.question);
   const faqs = (knowledge || []).filter((k) => k.question);
-  const typical = pendingRubroFaqs(t.key, knowledge || []);
+  const typical = pendingRubroFaqs(t.key, knowledge || [], learned || []);
 
   // Lo que ya sabe sin que le enseñes nada (sale de tus productos y Ajustes).
   const auto = [
@@ -67,6 +72,23 @@ export default async function Entrenar({ searchParams }) {
             <ul className="checks">
               {auto.map(([label, href]) => <li key={label}>{label} <Link href={href} style={{ fontSize: 13 }}>Cambiar</Link></li>)}
             </ul>
+          </div>
+
+          <div className="card" id="aprendio">
+            <h2>Lo que aprendió de sus charlas <small className="muted">{(lessons || []).length}</small></h2>
+            <p className="muted">Todos los días un entrenador relee las charlas del catálogo y de WhatsApp: mira cuáles terminaron en pedido y dónde el cliente se fue, y saca formas de atender mejor. Se aplican solas (nunca cambian tus precios ni tus reglas). Si alguna no te gusta, borrala. Cuando corregís una respuesta en una charla, también aprende de eso.</p>
+            {review?.stats?.summary && <div className="alert info" style={{ marginBottom: 10 }}><strong>Última revisión{review.stats.at ? ` (${whenLabel(review.stats.at)})` : ''}:</strong> {review.stats.summary}</div>}
+            {(lessons || []).length === 0 ? <p className="muted" style={{ margin: '0 0 10px' }}>Todavía nada: aparece después de las primeras charlas.</p> : (
+              <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: '0 0 10px' }}>
+                {lessons.map((l) => (
+                  <li key={l.id} className="row" style={{ gap: 8, justifyContent: 'space-between', alignItems: 'flex-start', background: 'var(--sunken)', borderRadius: 10, padding: '8px 10px' }}>
+                    <span>{l.kind === 'correccion' && <span className="badge">Tu corrección</span>} {l.text}{l.evidence && l.kind !== 'correccion' ? <small className="muted" style={{ display: 'block' }}>Por qué: {l.evidence}</small> : null}</span>
+                    <form action={deleteLesson}><input type="hidden" name="id" value={l.id} /><button className="btn secondary small" aria-label="Borrar">Borrar</button></form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form action={runCoachNow}><Submit pending="Revisando charlas…" className="btn secondary small">Revisar las charlas ahora</Submit></form>
           </div>
 
           <div className="card">
