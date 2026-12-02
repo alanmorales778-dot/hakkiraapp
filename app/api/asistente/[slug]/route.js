@@ -17,6 +17,7 @@ import { notifyOwner } from '@/lib/notify';
 import { reportError } from '@/lib/alerts';
 import { hasAI } from '@/lib/ai';
 import { money } from '@/lib/format';
+import { ATTR_COOKIE, attributionFromCookie } from '@/lib/marketing-growth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -70,7 +71,7 @@ async function addMessage(admin, conv, bakery, role, text, meta = {}) {
 }
 
 // El cliente tocó «Confirmar pedido»: se valida todo de nuevo y se crea el pedido real.
-async function confirmOrder(admin, bakery, access, conv, slug) {
+async function confirmOrder(admin, bakery, access, conv, slug, attr = null) {
   if (!access.base) return json({ error: 'no_orders' }, 403);
   if (conv.order_id) return json({ error: 'ya_pedido' }, 409);
   const draft = conv.order_draft;
@@ -101,6 +102,7 @@ async function confirmOrder(admin, bakery, access, conv, slug) {
       notes: d.notes ? `${d.notes} (pedido por el asistente)` : 'Pedido por el asistente del catálogo',
       selectedOptions: d.options || {},
       channel: 'asistente',
+      marketing_item_id: attr,
     });
   } catch (e) {
     const msg = await addMessage(admin, conv, bakery, 'ia', `No pude hacer el pedido: ${e.message} ¿Probamos con otra fecha u opción?`, {});
@@ -157,7 +159,7 @@ export async function POST(req, { params }) {
       return json({ ok: true });
     }
 
-    if (body?.confirm && conv) return confirmOrder(admin, bakery, access, conv, slug);
+    if (body?.confirm && conv) return confirmOrder(admin, bakery, access, conv, slug, attributionFromCookie(req.cookies.get(ATTR_COOKIE)?.value, bakery.id));
 
     // Nota de voz: se pasa a texto y sigue como un mensaje escrito.
     let text = clean(body?.text, 600);

@@ -4,11 +4,13 @@ import { hasAI } from '@/lib/ai';
 import { hasInstagram } from '@/lib/instagram';
 import { Flash } from '../ui';
 import Submit from './submit';
-import { createWeekPlan } from './actions';
+import { createWeekPlan, createDateCampaign, createPilotPiece } from './actions';
+import { createAdmin } from '@/lib/supabase';
+import { attribution, pilotSuggestion, nextCampaignDate, rubroDates } from '@/lib/marketing-growth';
 import MarketingLocked from './locked';
-import { KINDS, STATUS, usage, upcomingDates } from '@/lib/marketing';
+import { KINDS, STATUS, usage } from '@/lib/marketing';
 import { MARKETING_LIMITS } from '@/lib/modules';
-import { dateLabel } from '@/lib/format';
+import { dateLabel, money, todayAR } from '@/lib/format';
 
 export const maxDuration = 60;
 
@@ -37,7 +39,20 @@ export default async function Marketing({ searchParams }) {
     usage(supabase, bakery.id),
   ]);
   const n = (s) => (counts || []).filter((c) => c.status === s).length;
-  const next = upcomingDates(undefined, 30);
+  const rubro = bakery.business_type || 'otro';
+  const next = rubroDates(rubro, todayAR(), 30);
+  // Resultados del mes: pedidos que entraron por el link de una publicación.
+  const monthStart = `${todayAR().slice(0, 8)}01T03:00:00Z`;
+  const [attr, pilot] = await Promise.all([
+    attribution(supabase, bakery.id, { since: monthStart }),
+    pilotSuggestion(createAdmin(), bakery).catch(() => null),
+  ]);
+  const topIds = Object.entries(attr.byItem).sort((a, b) => b[1].sales - a[1].sales).slice(0, 3).map(([id]) => id);
+  const { data: topItems } = topIds.length ? await supabase.from('marketing_items').select('id,title,kind,clicks').in('id', topIds) : { data: [] };
+  const campaign = nextCampaignDate(rubro);
+  const { count: campaignDone } = campaign ? await supabase.from('marketing_items').select('id', { count: 'exact', head: true })
+    .eq('bakery_id', bakery.id).eq('source', 'fecha').eq('request', `Campaña: ${campaign[1]} (${campaign[0]})`) : { count: 0 };
+  const daysTo = campaign ? Math.round((Date.parse(campaign[0]) - Date.parse(todayAR())) / 86400000) : 0;
   const ai = hasAI();
   const igReady = hasInstagram();
 
@@ -60,6 +75,68 @@ export default async function Marketing({ searchParams }) {
       {!ai && <div className="alert warn">La IA todavía no está configurada en el servidor: el agente no puede crear contenido.</div>}
       {!brand && <div className="alert info"><strong>Primer paso:</strong> contale al agente cómo habla tu marca. <Link href="/app/marketing/marca">Completar perfil de marca (2 minutos) →</Link></div>}
       {!productCount && <div className="alert info">Cargá tus {access.marketingOnly ? 'productos o servicios' : 'productos'} con precio y foto: el agente los usa para escribir. <Link href="/app/productos?nuevo=1">Cargar →</Link></div>}
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Lo que te dejaron tus publicaciones este mes</h2>
+        {attr.total.orders ? (
+          <>
+            <div className="kpis">
+              <div className="card kpi"><span className="l">Pedidos desde tus links</span><span className="v">{attr.total.orders}</span></div>
+              <div className="card kpi"><span className="l">Ventas</span><span className="v">{money(attr.total.sales)}</span></div>
+              <div className="card kpi"><span className="l">Ganancia</span><span className="v">{attr.total.profitKnown ? money(attr.total.profit) : '—'}</span></div>
+            </div>
+            <ul className="items" style={{ marginTop: 8 }}>
+              {(topItems || []).sort((a, b) => attr.byItem[b.id].sales - attr.byItem[a.id].sales).map((t) => (
+                <li key={t.id} className="item"><div className="item-head"><Link href={`/app/marketing/pieza/${t.id}`} className="item-title" style={{ textDecoration: 'none' }}>{t.title}</Link>
+                  <span className="muted">{attr.byItem[t.id].orders} {attr.byItem[t.id].orders === 1 ? 'pedido' : 'pedidos'} · {money(attr.byItem[t.id].sales)}{attr.byItem[t.id].profitKnown ? ` · te dejó ${money(attr.byItem[t.id].profit)}` : ''}</span></div></li>
+              ))}
+            </ul>
+            {!attr.total.profitKnown && <p className="hint">Para ver la ganancia completa, cargá el costo de tus productos.</p>}
+          </>
+        ) : (
+          <p className="muted" style={{ marginBottom: 0 }}>Cada publicación tiene su propio link (lo ves al abrirla). Usalo en historias, Facebook, WhatsApp o en tu bio: acá vas a ver cuántos pedidos y cuánta plata te trajo cada una.</p>
+        )}
+      </div>
+
+      {ai && pilot && (
+        <div className="card" style={{ borderLeft: '4px solid var(--brand)' }}>
+          <h2 style={{ marginTop: 0 }}>Sugerencia de hoy</h2>
+          {pilot.full ? (
+            <p className="muted" style={{ marginBottom: 0 }}>Tu semana ya está llena 🎉 No hace falta empujar ventas: aprovechá para mostrar el detrás de escena.</p>
+          ) : (
+            <>
+              <p style={{ marginTop: 0 }}>{pilot.reason}</p>
+              {!pilot.capacityKnown && <p className="hint">Cargá tus cupos en Ajustes y la sugerencia va a apuntar a los días que tenés libres.</p>}
+              <form action={createPilotPiece}>
+                <Submit pending="Armando la publicación… (hasta 30 segundos)">{pilot.days.length ? 'Armar la historia para llenar esos lugares' : `Armar una publicación de ${pilot.product.name}`}</Submit>
+              </form>
+            </>
+          )}
+        </div>
+      )}
+
+      {ai && campaign && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Se viene: {campaign[1]}</h2>
+              <p className="muted" style={{ margin: '4px 0 0' }}>{dateLabel(campaign[0])} · faltan {daysTo} días. {campaignDone ? 'La campaña ya está armada: buscala en «Para aprobar».' : 'Te armamos 3 publicaciones (carrusel, posteo e historia) repartidas antes de la fecha.'}</p>
+            </div>
+            {!campaignDone && (
+              <form action={createDateCampaign}>
+                <input type="hidden" name="date" value={campaign[0]} />
+                <input type="hidden" name="name" value={campaign[1]} />
+                <Submit pending="Armando la campaña… (hasta 50 segundos)">Armar la campaña</Submit>
+              </form>
+            )}
+          </div>
+          {next.length > 1 && <p className="hint" style={{ marginBottom: 0 }}>Después: {next.filter(([d]) => d !== campaign[0]).slice(0, 4).map(([d, nm]) => `${nm} (${dateLabel(d)})`).join(' · ')}</p>}
+        </div>
+      )}
+
+      {access.base && (
+        <div className="alert info">¿Clientes que hace mucho no compran o fechas que se repiten? <Link href="/app/clientes#ocasiones">Ver en Clientes →</Link></div>
+      )}
 
       <div className="kpis">
         <div className="card kpi"><span className="l">Para aprobar</span><span className="v">{n('para_aprobar')}</span></div>
@@ -109,6 +186,9 @@ export default async function Marketing({ searchParams }) {
                     {it.scheduled_for && <span>Para el {dateLabel(it.scheduled_for)}</span>}
                     {it.source === 'plan' && <span>Plan de la semana</span>}
                     {it.source === 'kit' && <span>Campaña de producto</span>}
+                    {it.source === 'fecha' && <span>Fecha especial</span>}
+                    {it.source === 'piloto' && <span>Sugerencia del día</span>}
+                    {it.source === 'resena' && <span>Reseña de cliente</span>}
                     {it.status === 'aprobada' && it.auto_publish && <span className="badge ok">Se publica sola en Instagram</span>}
                     {it.external_url && <a href={it.external_url} target="_blank" rel="noreferrer">Ver en Instagram ↗</a>}
                     {alerts > 0 && <span className="badge warn">{alerts === 1 ? '1 cosa para revisar' : `${alerts} cosas para revisar`}</span>}

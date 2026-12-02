@@ -1,6 +1,8 @@
 import { requireBakery } from '@/lib/session';
 import { rubroOf } from '@/lib/rubros';
-import { updateCustomer, toggleReview, saveCoupon, toggleCoupon } from '../actions';
+import { updateCustomer, toggleReview, saveCoupon, toggleCoupon, markNudge } from '../actions';
+import { reviewToPiece } from '../marketing/actions';
+import { winBackLists, reviewMessage } from '@/lib/marketing-growth';
 import { normName } from '@/lib/format';
 import { Flash } from '../ui';
 import { todayAR, addDays, dateLabel, money } from '@/lib/format';
@@ -9,7 +11,7 @@ import { appUrl } from '@/lib/env';
 
 export default async function Clientes({ searchParams }) {
   const sp = await searchParams;
-  const { supabase, bakery } = await requireBakery();
+  const { supabase, bakery, access } = await requireBakery();
   const T = rubroOf(bakery);
   const today = todayAR();
   const catalog = `${appUrl()}/c/${bakery.slug}`;
@@ -39,18 +41,26 @@ export default async function Clientes({ searchParams }) {
     .map((c) => ({ ...c, ...(stats.get(c.id) || { count: 0, spent: 0, last: null, lastProduct: null }) }))
     .sort((a, b) => b.spent - a.spent);
 
-  // Ocasiones: pedidos de hace un año cuya fecha se cumple en los próximos 30 días
-  const fromPast = addDays(today, -365);
-  const toPast = addDays(today, -335);
-  const occasions = (orders || [])
-    .filter((o) => o.date >= fromPast && o.date <= toPast && o.customer_phone)
-    .reverse();
+  // Ocasiones que se repiten (pedidos de hace un año que se cumplen en los próximos 35 días),
+  // pedidos entregados sin reseña y lo que el dueño ya mandó (para no repetir).
+  const wb = await winBackLists(supabase, bakery.id);
+  const occasions = wb.occasions;
+  const { data: nudged } = await supabase.from('customer_nudges').select('ref').eq('bakery_id', bakery.id).eq('kind', 'inactivo').gte('sent_at', new Date(Date.now() - 400 * 86400000).toISOString()).limit(3000);
+  const nudgedSet = new Set((nudged || []).map((n) => n.ref));
+  const Done = ({ kind, nref, customerId, label = 'Ya le escribí' }) => (
+    <form action={markNudge}>
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="ref" value={nref} />
+      {customerId && <input type="hidden" name="customer_id" value={customerId} />}
+      <button className="btn secondary small">{label}</button>
+    </form>
+  );
 
   const campaign = typeof sp.msg === 'string' && sp.msg.trim() ? sp.msg.trim().slice(0, 600) : '';
   const inactive = list.filter((c) => c.last && c.last < addDays(today, -60));
   // Recompra: clientes que compraron más de una vez o gastaron bien, y no piden hace 30 días o más.
   const winBack = list
-    .filter((c) => c.phone && c.last && c.last <= addDays(today, -30) && (c.count >= 2 || c.spent > 0))
+    .filter((c) => c.phone && c.last && c.last <= addDays(today, -30) && (c.count >= 2 || c.spent > 0) && !nudgedSet.has(`${c.id}:${c.last}`))
     .sort((a, b) => b.spent - a.spent)
     .slice(0, 12);
   const daysSince = (d) => Math.round((new Date(`${today}T12:00:00Z`) - new Date(`${d}T12:00:00Z`)) / 86400000);
@@ -72,7 +82,7 @@ export default async function Clientes({ searchParams }) {
       </div>
 
       {occasions.length > 0 && (
-        <div className="card todo">
+        <div className="card todo" id="ocasiones">
           <h2>Para escribirles: hace un año te compraron para esta fecha</h2>
           <ul>
             {occasions.map((o) => {
@@ -85,6 +95,7 @@ export default async function Clientes({ searchParams }) {
                   <span className="todo-dot" aria-hidden="true" />
                   <span className="todo-text"><strong>{o.customer_name}</strong> · {o.product_name}{o.occasion ? ` · ${o.occasion}` : ''} · se cumple el {dateLabel(anniversary)}</span>
                   {link && <a className="btn secondary small" href={link} target="_blank" rel="noreferrer">Escribirle</a>}
+                  <Done kind="ocasion" nref={o.id} customerId={o.customer_id} />
                 </li>
               );
             })}
@@ -188,7 +199,10 @@ export default async function Clientes({ searchParams }) {
                 <li key={c.id} className="item">
                   <div className="item-head">
                     <div><strong>{c.name}</strong><div className="item-sub">{c.count} {c.count === 1 ? T.order : T.orders.toLowerCase()} · {money(c.spent)} · último hace {daysSince(c.last)} días</div></div>
-                    {link && <a className="btn small" href={link} target="_blank" rel="noreferrer">Escribirle</a>}
+                    <div className="row" style={{ gap: 6 }}>
+                      {link && <a className="btn small" href={link} target="_blank" rel="noreferrer">Escribirle</a>}
+                      <Done kind="inactivo" nref={`${c.id}:${c.last}`} customerId={c.id} />
+                    </div>
                   </div>
                 </li>
               );
@@ -229,6 +243,29 @@ export default async function Clientes({ searchParams }) {
         </form>
       </div>
 
+      {wb.reviews.length > 0 && (
+        <div className="card" id="pedir-resenas">
+          <h2>Pedí reseñas</h2>
+          <p className="muted">{T.orders} {T.link.mode === 'visita' ? 'terminados' : 'entregados'} en las últimas 2 semanas sin opinión. Las reseñas se muestran en tu catálogo{access.marketing ? ' y las buenas se convierten en publicaciones' : ''}.</p>
+          <ul className="items">
+            {wb.reviews.map((o) => {
+              const link = waMeLink(o.customer_phone, reviewMessage(bakery, o, `${catalog}/pedido/${o.id}?t=${o.public_token}`));
+              return (
+                <li key={o.id} className="item">
+                  <div className="item-head">
+                    <div><strong>{o.customer_name}</strong><div className="item-sub">{o.product_name} · {dateLabel(o.date)}</div></div>
+                    <div className="row" style={{ gap: 6 }}>
+                      {link && <a className="btn small" href={link} target="_blank" rel="noreferrer">Pedirle la reseña</a>}
+                      <Done kind="resena" nref={o.id} label="Ya se la pedí" />
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="card" id="resenas">
         <h2>Reseñas {avg ? <small className="muted">★ {avg.toFixed(1).replace('.', ',')} · {reviews.length}</small> : null}</h2>
         <p className="muted">Cuando marcás un {T.order} como {T.link.mode === 'visita' ? 'terminado' : 'entregado'}, tu cliente puede dejarte su opinión desde su link. Con 3 o más se muestran en tu catálogo.</p>
@@ -241,7 +278,12 @@ export default async function Clientes({ searchParams }) {
                     <div>{'★'.repeat(r.rating)}<span className="muted">{'★'.repeat(5 - r.rating)}</span> <strong>{r.name || 'Cliente'}</strong> <span className="muted">· {dateLabel(String(r.created_at).slice(0, 10))}</span></div>
                     {r.comment && <div className="item-sub">«{r.comment}»</div>}
                   </div>
-                  <form action={toggleReview}><input type="hidden" name="id" value={r.id} /><button className="btn secondary small">{r.visible ? 'Ocultar' : 'Mostrar'}</button></form>
+                  <div className="row" style={{ gap: 6 }}>
+                    {access.marketing && r.rating >= 4 && r.comment && (
+                      <form action={reviewToPiece}><input type="hidden" name="review_id" value={r.id} /><button className="btn secondary small">Convertir en publicación</button></form>
+                    )}
+                    <form action={toggleReview}><input type="hidden" name="id" value={r.id} /><button className="btn secondary small">{r.visible ? 'Ocultar' : 'Mostrar'}</button></form>
+                  </div>
                 </div>
               </li>
             ))}

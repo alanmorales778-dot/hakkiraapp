@@ -2,6 +2,7 @@
 
 import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { createAdmin } from '@/lib/supabase';
 import { createOrder } from '@/lib/orders';
 import { moduleAccess } from '@/lib/modules';
@@ -14,6 +15,7 @@ import { sendCustomerOrderEmail } from '@/lib/emails';
 import { notify } from '@/lib/notifications';
 import { submitReceipt } from '@/lib/receipts';
 import { money, dateLabel } from '@/lib/format';
+import { ATTR_COOKIE, attributionFromCookie } from '@/lib/marketing-growth';
 
 const str = (fd, k) => String(fd.get(k) ?? '').trim();
 
@@ -72,6 +74,8 @@ export async function placeOrder(fd) {
       reference_photo_url: photoUrl,
       selectedOptions,
       channel: 'web',
+      // Si llegó desde el link de una publicación, el pedido queda atribuido a esa publicación.
+      marketing_item_id: attributionFromCookie((await cookies()).get(ATTR_COOKIE)?.value, bakery.id),
     });
     await pushStockToSheet(admin, bakery, [product.id]);
     // Con link de Mercado Pago se avisa cuando entra la seña; sin link, ahora.

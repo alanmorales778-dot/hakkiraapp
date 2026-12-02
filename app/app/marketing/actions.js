@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireBakery } from '@/lib/session';
 import { createAdmin } from '@/lib/supabase';
-import { hasAI } from '@/lib/ai';
+import { hasAI, askAI } from '@/lib/ai';
+import { appUrl } from '@/lib/env';
 import { notify } from '@/lib/notifications';
 import { reportError } from '@/lib/alerts';
 import { addDays, todayAR } from '@/lib/format';
-import { buildContext, generatePiece, planWeek, generateKit, usage, reviewPiece, KINDS, GOALS } from '@/lib/marketing';
+import { buildContext, generatePiece, planWeek, generateKit, usage, reviewPiece, KINDS, GOALS, CREATIVE } from '@/lib/marketing';
+import { rubroDates, pilotSuggestion, campaignSchedule } from '@/lib/marketing-growth';
 import { getIgAccount, isPublicJpeg, hasInstagram } from '@/lib/instagram';
 import { STYLES, PALETTES, TEMPLATES } from '@/lib/marketing-design';
 
@@ -348,4 +350,173 @@ export async function kitToCampaign(fd) {
   await notify(createAdmin(), ctx.bakery, { kind: 'marketing', title: `Campaña de ${kit.product_name}: 5 publicaciones para aprobar`, url: HOME });
   revalidatePath(HOME);
   back(HOME, { ok: 'Campaña creada: 5 publicaciones para aprobar.' });
+}
+
+// ---------- v3: fechas, piloto automático, reseñas y marca con IA ----------
+
+// Campaña de una fecha comercial: 3 publicaciones (posteo, carrusel e historia) repartidas antes de la fecha.
+export async function createDateCampaign(fd) {
+  const ctx = await guard();
+  const date = str(fd, 'date');
+  const occasion = str(fd, 'name', 100);
+  const valid = rubroDates(ctx.bakery.business_type || 'otro', todayAR(), 45).find(([d, n]) => d === date && n === occasion);
+  if (!valid) back(HOME, { error: 'Esa fecha ya no está en el calendario. Actualizá la página.' });
+  const { count: done } = await ctx.supabase.from('marketing_items').select('id', { count: 'exact', head: true })
+    .eq('bakery_id', ctx.bakery.id).eq('source', 'fecha').eq('request', `Campaña: ${occasion} (${date})`);
+  if (done) back(HOME, { error: `La campaña de ${occasion} ya está armada. Buscala en «Para aprobar».` });
+  await guardAI(ctx, HOME, 3);
+  const mctx = await buildContext(ctx.supabase, ctx.bakery, { catalogOpen: ctx.access.base });
+  if (!mctx.products.length) back(HOME, { error: 'Cargá al menos un producto con precio para armar la campaña.' });
+  const schedule = campaignSchedule(date);
+  const when = (i) => schedule[i];
+  const plan = [
+    ['carrusel', 0, `Ideas y opciones para ${occasion}: ayudá a elegir con productos reales del catálogo y decí hasta cuándo se puede pedir.`],
+    ['post', 1, `Presentá el producto estrella para ${occasion}, con la anticipación para pedir.`],
+    ['historia', 2, `Últimos días para pedir para ${occasion}: urgencia real según la anticipación del negocio, sin inventar cupos ni descuentos.`],
+  ];
+  const t0 = Date.now();
+  const left = Math.max(15000, 54000 - (Date.now() - t0));
+  const results = await Promise.all(plan.map(async ([kind, n, request]) => {
+    try {
+      const piece = await generatePiece(mctx, { kind, request, date: when(n), occasion: `${occasion} (${date})`, timeoutMs: left });
+      return piece ? { kind, n, piece } : null;
+    } catch (e) {
+      await reportError('marketing-fecha', e, { bakeryId: ctx.bakery.id });
+      return null;
+    }
+  }));
+  const rows = results.filter(Boolean).map(({ kind, n, piece }) => ({
+    bakery_id: ctx.bakery.id, kind, title: piece.titulo.slice(0, 160), source: 'fecha', content: piece,
+    request: `Campaña: ${occasion} (${date})`, scheduled_for: when(n),
+  }));
+  if (!rows.length) back(HOME, { error: 'La IA no pudo armar la campaña. Probá de nuevo en un momento.' });
+  const { error } = await ctx.supabase.from('marketing_items').insert(rows);
+  if (error) back(HOME, { error: 'No se pudo guardar la campaña.' });
+  revalidatePath(HOME);
+  back(HOME, { ok: `Campaña de ${occasion}: ${rows.length} publicaciones para aprobar.` });
+}
+
+// Piloto automático: arma la publicación que conviene hoy (lugares libres + producto que más deja).
+export async function createPilotPiece() {
+  const ctx = await guard();
+  await guardAI(ctx, HOME);
+  const s = await pilotSuggestion(createAdmin(), ctx.bakery);
+  if (!s || s.full || !s.product) back(HOME, { error: s?.full ? 'Tu semana ya está llena: no hace falta empujar más.' : 'Hoy no hay nada nuevo para sugerir.' });
+  const mctx = await buildContext(ctx.supabase, ctx.bakery, { catalogOpen: ctx.access.base });
+  const product = mctx.products.find((p) => p.id === s.product.id) || s.product;
+  // Historia: es el formato con sticker de enlace, así el link de la publicación se puede tocar.
+  const kind = s.days.length ? 'historia' : 'post';
+  const piece = await generatePiece(mctx, { kind, product, request: s.reason, occasion: s.occasion || null, date: todayAR() });
+  if (!piece) back(HOME, { error: 'La IA no pudo armar la publicación. Probá de nuevo en un momento.' });
+  const { data, error } = await ctx.supabase.from('marketing_items').insert({
+    bakery_id: ctx.bakery.id, kind, title: piece.titulo.slice(0, 160), product_id: product.id, source: 'piloto',
+    content: piece, request: s.reason.slice(0, 600), scheduled_for: todayAR(),
+  }).select('id').single();
+  if (error) back(HOME, { error: 'No se pudo guardar la publicación.' });
+  revalidatePath(HOME);
+  back(`/app/marketing/pieza/${data.id}`, { ok: 'Lista: revisala, aprobala y usá el link de la publicación en el sticker de la historia.' });
+}
+
+// Una reseña real de un cliente se convierte en publicación (plantilla «Frase»), sin llamar a la IA.
+export async function reviewToPiece(fd) {
+  const { supabase, bakery, access } = await guard();
+  const id = Number(str(fd, 'review_id'));
+  if (!Number.isInteger(id) || id <= 0) back('/app/clientes#resenas', { error: 'No encontramos esa reseña.' });
+  const { data: r } = await supabase.from('reviews').select('id,rating,comment,name,order_id').eq('bakery_id', bakery.id).eq('id', id).maybeSingle();
+  if (!r || !r.comment || r.rating < 4) back('/app/clientes#resenas', { error: 'Solo las reseñas de 4 o 5 estrellas con comentario se pueden publicar.' });
+  const u = await usage(supabase, bakery.id);
+  if (u.piecesLeft < 1) back('/app/clientes#resenas', { error: 'Llegaste al límite de publicaciones de este mes.' });
+  const { data: order } = await supabase.from('orders').select('product_id,product_name').eq('id', r.order_id).maybeSingle();
+  const who = r.name ? `${r.name}, cliente` : 'Un cliente';
+  const quote = String(r.comment).trim().replace(/\s+/g, ' ');
+  const short = quote.length > 140 ? `${quote.slice(0, 137).replace(/\s+\S*$/, '')}…` : quote;
+  const link = access.base ? ctxLink(bakery) : null;
+  const content = {
+    titulo: `Reseña de ${r.name || 'un cliente'}`,
+    ganchos: [`«${short.slice(0, 110)}»`],
+    texto: [`«${short}»`, `— ${who}${order?.product_name ? `, sobre ${order.product_name}` : ''} ${'★'.repeat(r.rating)}`, 'Gracias por elegirnos y por tomarte el tiempo de contarlo.', link ? `Pedí el tuyo: ${link}` : 'Pedí el tuyo por mensaje privado.'].join('\n\n'),
+    texto_facebook: '',
+    hashtags: [],
+    llamado: link ? 'Pedí desde el link' : 'Escribinos por privado',
+    idea_visual: 'La imagen ya está armada con la reseña. Si tenés una foto del pedido de este cliente, sumala como segunda placa.',
+    diseno: { plantilla: 'frase', titular: short.slice(0, 80), destacado: '', bajada: `— ${who}`, etiqueta: 'LO QUE DICEN', llamado: 'Pedí el tuyo', lista: [], fecha: '', oferta: '', vigencia: '' },
+    escenas: [], placas: [], speech: '', horario: '', conceptos: [], elegido: 0, alertas: [],
+  };
+  const { data, error } = await supabase.from('marketing_items').insert({
+    bakery_id: bakery.id, kind: 'post', title: content.titulo.slice(0, 160), product_id: order?.product_id || null,
+    source: 'resena', content, request: `Reseña real #${r.id}`, scheduled_for: addDays(todayAR(), 1),
+  }).select('id').single();
+  if (error) back('/app/clientes#resenas', { error: 'No se pudo crear la publicación.' });
+  revalidatePath(HOME);
+  back(`/app/marketing/pieza/${data.id}`, { ok: 'Publicación armada con la reseña. Revisala y aprobala.' });
+}
+
+function ctxLink(bakery) {
+  return bakery?.slug ? `${appUrl()}/c/${bakery.slug}` : null;
+}
+
+// Completa el perfil de marca con IA a partir del negocio, sus productos y su logo. Solo llena lo vacío.
+const BRAND_SCHEMA = {
+  type: 'object',
+  properties: {
+    tono: { type: 'string' }, publico: { type: 'string' }, diferencial: { type: 'string' }, temas: { type: 'string' },
+    hashtags: { type: 'array', items: { type: 'string' } },
+    estilo: { type: 'string', enum: Object.keys(STYLES) }, paleta: { type: 'string', enum: Object.keys(PALETTES) },
+    color: { type: 'string', description: 'Color principal del logo en hexadecimal #RRGGBB, o vacío si no hay logo' },
+  },
+  required: ['tono', 'publico', 'diferencial', 'temas', 'estilo', 'paleta'],
+};
+
+async function logoMedia(url) {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const type = String(res.headers.get('content-type') || '').split(';')[0];
+    if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length <= 1500000 ? { type, data: buf.toString('base64') } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function suggestBrand() {
+  const ctx = await guard();
+  const to = '/app/marketing/marca';
+  if (!hasAI()) back(to, { error: 'La IA todavía no está configurada.' });
+  const mctx = await buildContext(ctx.supabase, ctx.bakery, { catalogOpen: ctx.access.base });
+  if (!mctx.products.length) back(to, { error: 'Cargá algunos productos primero: la IA los usa para entender tu marca.' });
+  const media = await logoMedia(ctx.bakery.logo_url);
+  const list = mctx.products.slice(0, 30).map((p) => `- ${p.name}${p.description ? `: ${String(p.description).slice(0, 140)}` : ''}`).join('\n');
+  const prompt = [
+    'Sos estratega de marca de una agencia argentina. Con los datos de este negocio, proponé su perfil de marca para redes. Concreto, específico de este negocio, en español rioplatense. Nada genérico.',
+    `Negocio: «${ctx.bakery.name}», rubro ${mctx.T.label}.${ctx.bakery.pickup_address ? ` Zona: ${ctx.bakery.pickup_address}.` : ''}`,
+    ctx.bakery.policy_text ? `Condiciones: ${String(ctx.bakery.policy_text).slice(0, 400)}` : null,
+    `Productos:\n${list}`,
+    media ? 'La imagen adjunta es su logo: tomá de ahí el color principal, el estilo tipográfico y la paleta más cercana.' : 'No hay logo: elegí estilo y paleta según el rubro y los productos; color vacío.',
+    `Estilos posibles: ${Object.entries(STYLES).map(([k, s]) => `${k} (${s.label})`).join(', ')}. Paletas: ${Object.entries(PALETTES).map(([k, p]) => `${k} (${p.label})`).join(', ')}.`,
+    'tono: cómo habla la marca en una frase. publico: a quién le vende (edad, situación, zona). diferencial: lo que la hace distinta, solo con datos de los productos (no inventes premios ni certificaciones). temas: 3 temas fijos para la cuenta separados por coma. hashtags: 3 a 5 específicos del producto, rubro y zona.',
+  ].filter(Boolean).join('\n\n');
+  const raw = await askAI(media ? { media } : {}, prompt, BRAND_SCHEMA, 'marketing-marca', { maxTokens: 2048, timeoutMs: 40000, ...CREATIVE });
+  if (!raw) back(to, { error: 'La IA no pudo armar la propuesta. Probá de nuevo en un momento.' });
+  const cur = mctx.brand || {};
+  const s = (v, n) => String(v ?? '').trim().slice(0, n) || null;
+  const row = {
+    bakery_id: ctx.bakery.id,
+    tone: cur.tone || s(raw.tono, 300),
+    audience: cur.audience || s(raw.publico, 300),
+    differential: cur.differential || s(raw.diferencial, 300),
+    pillars: cur.pillars || s(raw.temas, 300),
+    hashtags: cur.hashtags || s((Array.isArray(raw.hashtags) ? raw.hashtags : []).slice(0, 5).map((h) => `#${String(h).replace(/^#+/, '').replace(/\s+/g, '')}`).join(' '), 300),
+    location: cur.location || null,
+    style: cur.style || (STYLES[raw.estilo] ? raw.estilo : null),
+    palette: cur.palette || (PALETTES[raw.paleta] ? raw.paleta : null),
+    color_primary: cur.color_primary || (/^#[0-9a-f]{6}$/i.test(String(raw.color || '')) ? raw.color : null),
+    emojis: cur.emojis ?? true,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await ctx.supabase.from('marketing_brand').upsert(row, { onConflict: 'bakery_id' });
+  if (error) back(to, { error: 'No se pudo guardar la propuesta.' });
+  revalidatePath(HOME);
+  back(to, { ok: 'Listo: completamos lo que faltaba con IA. Revisalo, cambiá lo que quieras y guardá.' });
 }

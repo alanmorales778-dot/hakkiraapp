@@ -3,7 +3,8 @@ import { requireBakery } from '@/lib/session';
 import { Flash } from '../../ui';
 import Submit from '../submit';
 import MarketingLocked from '../locked';
-import { saveBrand } from '../actions';
+import { saveBrand, suggestBrand } from '../actions';
+import { hasAI } from '@/lib/ai';
 import { loadBrand } from '@/lib/marketing';
 import { STYLES, PALETTES, brandDefaults } from '@/lib/marketing-design';
 import Look from './look';
@@ -34,6 +35,15 @@ export default async function Marca({ searchParams }) {
       <h1>Perfil de marca</h1>
       <p className="muted">Con esto el agente escribe como vos. Los productos, precios y condiciones los toma solo de tu cuenta.</p>
       <Flash sp={sp} />
+      {hasAI() && (
+        <form action={suggestBrand} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <strong>¿No sabés qué poner?</strong>
+            <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>La IA mira tus productos{bakery.logo_url ? ' y tu logo' : ''} y completa lo que falta: tono, público, temas, hashtags, estilo y colores. Lo que ya escribiste no se toca.</p>
+          </div>
+          <Submit className="btn secondary" pending="Pensando tu marca… (hasta 30 segundos)">✨ Completar con IA</Submit>
+        </form>
+      )}
       <form action={saveBrand} className="card">
         <Field name="tone" label="¿Cómo habla tu marca?" placeholder="Ej: cercana y divertida, como una amiga que cocina rico" value={b.tone} />
         <Field name="audience" label="¿A quién le vendés?" placeholder="Ej: mamás de 30 a 45 de zona norte que organizan cumpleaños" value={b.audience} />

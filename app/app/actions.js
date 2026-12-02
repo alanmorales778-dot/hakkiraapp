@@ -840,6 +840,19 @@ export async function toggleReview(fd) {
   back('/app/clientes#resenas');
 }
 
+// «Volver a vender»: el dueño avisa que ya le escribió al cliente, así deja de aparecer en la lista.
+export async function markNudge(fd) {
+  const { supabase, bakery } = await requireBakery();
+  const kind = str(fd, 'kind');
+  const ref = str(fd, 'ref').slice(0, 80);
+  const customerId = /^[0-9a-f-]{36}$/i.test(str(fd, 'customer_id')) ? str(fd, 'customer_id') : null;
+  if (['ocasion', 'inactivo', 'resena'].includes(kind) && ref) {
+    await supabase.from('customer_nudges').upsert({ bakery_id: bakery.id, customer_id: customerId, kind, ref }, { onConflict: 'bakery_id,kind,ref', ignoreDuplicates: true });
+  }
+  revalidatePath('/app/clientes');
+  back(`/app/clientes#${kind === 'resena' ? 'pedir-resenas' : kind === 'ocasion' ? 'ocasiones' : 'volver'}`);
+}
+
 // ---------- Suscripciones de clientes ----------
 export async function changeCustomerSubscription(fd) {
   const { bakery } = await requireBakery();

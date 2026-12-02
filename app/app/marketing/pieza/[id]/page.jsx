@@ -11,7 +11,9 @@ import { TEMPLATES, alternatives, validTemplate } from '@/lib/marketing-design';
 import { createAdmin } from '@/lib/supabase';
 import { hasInstagram, getIgAccount } from '@/lib/instagram';
 import { KINDS, STATUS } from '@/lib/marketing';
-import { dateLabel, dateTimeLabel, todayAR } from '@/lib/format';
+import { dateLabel, dateTimeLabel, todayAR, money } from '@/lib/format';
+import { appUrl } from '@/lib/env';
+import { ensureShortCode, trackedUrl, attribution, pieceScore } from '@/lib/marketing-growth';
 
 export const maxDuration = 60;
 
@@ -34,11 +36,19 @@ export default async function Pieza({ params, searchParams }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { data: it } = await supabase.from('marketing_items').select('*').eq('bakery_id', bakery.id).eq('id', id).maybeSingle();
   if (!it) notFound();
-  const { data: product } = it.product_id ? await supabase.from('products').select('id,name,photo_url').eq('id', it.product_id).maybeSingle() : { data: null };
+  const { data: product } = it.product_id ? await supabase.from('products').select('id,name,photo_url,price,cost').eq('id', it.product_id).maybeSingle() : { data: null };
   const c = it.content || {};
   const tags = (c.hashtags || []).join(' ');
+  // Link propio de esta publicación: los pedidos que entran por acá se le atribuyen.
+  const code = await ensureShortCode(supabase, it);
+  const link = trackedUrl(code);
+  const catalog = `${appUrl()}/c/${bakery.slug}`;
+  const withLink = (t) => (link && t ? String(t).split(catalog).join(link) : t);
   const igText = [c.texto, tags].filter(Boolean).join('\n\n');
-  const fbText = [c.texto_facebook || c.texto, tags].filter(Boolean).join('\n\n');
+  const fbText = [withLink(c.texto_facebook || c.texto), tags].filter(Boolean).join('\n\n');
+  const { byItem } = await attribution(supabase, bakery.id, { itemId: it.id });
+  const res = byItem[it.id] || { orders: 0, sales: 0, profit: 0, profitKnown: true };
+  const score = it.status === 'publicada' ? null : pieceScore(it, { product });
   const script = scriptText(c);
   const pending = it.status === 'para_aprobar';
   const img = `/api/marketing/imagen/${it.id}`;
@@ -128,6 +138,38 @@ export default async function Pieza({ params, searchParams }) {
         </div>
 
         <div>
+          {score && (
+            <div className="card">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 99, background: score.level === 'verde' ? 'var(--ok)' : score.level === 'amarillo' ? '#EAB308' : 'var(--bad)', display: 'inline-block' }} />
+                {score.label}
+              </h2>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+                {score.checks.map((x) => (
+                  <li key={x.label} style={{ fontSize: 14 }}>
+                    <span aria-hidden="true">{x.ok ? '✅' : x.warn ? '🟡' : '🔴'}</span> <strong>{x.label}:</strong> <span className="muted">{x.tip}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {link && (
+            <div className="card">
+              <h2>Link de esta publicación</h2>
+              <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>Usalo en el sticker de enlace de la historia, en Facebook, en WhatsApp o en tu bio mientras dure la campaña. Los pedidos que entren por acá se cuentan para esta publicación.</p>
+              <p style={{ wordBreak: 'break-all', fontWeight: 600 }}>{link}</p>
+              <CopyLink value={link} label="Copiar link" />
+              <div className="kpis" style={{ marginTop: 14 }}>
+                <div className="card kpi"><span className="l">Visitas</span><span className="v">{it.clicks || 0}</span></div>
+                <div className="card kpi"><span className="l">Pedidos</span><span className="v">{res.orders}</span></div>
+                <div className="card kpi"><span className="l">Ventas</span><span className="v">{money(res.sales)}</span></div>
+                <div className="card kpi"><span className="l">Te dejó</span><span className="v">{res.orders && res.profitKnown ? money(res.profit) : '—'}</span></div>
+              </div>
+              {res.orders > 0 && !res.profitKnown && <p className="hint">Para ver cuánto te dejó, cargá el costo de los productos en Costos.</p>}
+            </div>
+          )}
+
           {pending && (
             <div className="card">
               <h2>¿La aprobás?</h2>
