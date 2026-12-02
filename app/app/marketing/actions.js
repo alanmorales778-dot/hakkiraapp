@@ -10,6 +10,7 @@ import { reportError } from '@/lib/alerts';
 import { addDays, todayAR } from '@/lib/format';
 import { buildContext, generatePiece, planWeek, generateKit, usage, reviewPiece, KINDS, GOALS } from '@/lib/marketing';
 import { getIgAccount, isPublicJpeg, hasInstagram } from '@/lib/instagram';
+import { STYLES, PALETTES, TEMPLATES } from '@/lib/marketing-design';
 
 const HOME = '/app/marketing';
 const internal = (path) => (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\') ? path : HOME);
@@ -74,6 +75,10 @@ export async function saveBrand(fd) {
     banned_words: str(fd, 'banned_words', 300) || null,
     examples: str(fd, 'examples', 1500) || null,
     emojis: fd.get('emojis') === 'on',
+    style: STYLES[str(fd, 'style')] ? str(fd, 'style') : null,
+    palette: PALETTES[str(fd, 'palette')] ? str(fd, 'palette') : null,
+    color_primary: fd.get('use_color') === 'on' && /^#[0-9a-f]{6}$/i.test(str(fd, 'color_primary')) ? str(fd, 'color_primary') : null,
+    handle: str(fd, 'handle', 40).replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '') || null,
     updated_at: new Date().toISOString(),
   };
   const { error } = await supabase.from('marketing_brand').upsert(row, { onConflict: 'bakery_id' });
@@ -114,15 +119,18 @@ export async function createPiece(fd) {
 export async function createWeekPlan() {
   const ctx = await guard();
   await guardAI(ctx, HOME, 5);
+  const t0 = Date.now();
   const mctx = await buildContext(ctx.supabase, ctx.bakery, { catalogOpen: ctx.access.base });
   if (!mctx.products.length) back(HOME, { error: 'Cargá al menos un producto con precio para que el agente sepa qué promocionar.' });
   const ideas = await planWeek(mctx, 5);
+  // Las 5 piezas se escriben en paralelo con el tiempo que queda (la función corta a los 60 s).
+  const left = Math.max(15000, 54000 - (Date.now() - t0));
   if (!ideas.length) back(HOME, { error: 'La IA no pudo armar el plan. Probá de nuevo en un momento.' });
   const byId = Object.fromEntries(mctx.products.map((p) => [p.id, p]));
   const results = await Promise.all(ideas.map(async (idea, i) => {
     const date = idea.date || addDays(mctx.today, i + 1);
     try {
-      const piece = await generatePiece(mctx, { kind: idea.kind, product: byId[idea.productId] || null, request: idea.idea, date, occasion: idea.occasion });
+      const piece = await generatePiece(mctx, { kind: idea.kind, product: byId[idea.productId] || null, request: idea.idea, date, occasion: idea.occasion, timeoutMs: left });
       return piece ? { idea, date, piece } : null;
     } catch (e) {
       await reportError('marketing-plan', e, { bakeryId: ctx.bakery.id });
@@ -170,6 +178,19 @@ export async function approvePiece(fd) {
   await supabase.from('marketing_items').update(patch).eq('id', item.id);
   revalidatePath(HOME);
   back(to, { ok: patch.auto_publish ? 'Aprobada. Se publica sola en Instagram el día y hora que elegiste.' : 'Aprobada. Copiá el texto y descargá la imagen para publicarla.' });
+}
+
+// El dueño elige otra plantilla para la imagen (sin volver a llamar a la IA).
+export async function setDesign(fd) {
+  const { supabase, bakery } = await guard();
+  const item = await ownItem(supabase, bakery.id, str(fd, 'id'));
+  if (!item) back(HOME, { error: 'No encontramos esa publicación.' });
+  const t = str(fd, 'plantilla');
+  if (!TEMPLATES[t]) back(`/app/marketing/pieza/${item.id}`, { error: 'Elegí un diseño de la lista.' });
+  const content = { ...item.content, diseno: { ...(item.content?.diseno || {}), plantilla: t } };
+  await supabase.from('marketing_items').update({ content, updated_at: new Date().toISOString() }).eq('id', item.id);
+  revalidatePath(HOME);
+  back(`/app/marketing/pieza/${item.id}#imagen`, { ok: `Diseño cambiado a «${TEMPLATES[t].label}».` });
 }
 
 export async function cancelAutoPublish(fd) {
@@ -229,7 +250,8 @@ export async function editPiece(fd) {
     texto: str(fd, 'texto', 2200),
     texto_facebook: str(fd, 'texto_facebook', 2200),
     speech: str(fd, 'speech', 1500) || item.content?.speech || '',
-    hashtags: tags,
+    hashtags: tags.slice(0, 5),
+    diseno: { ...(item.content?.diseno || {}), ...(str(fd, 'titular', 80) ? { titular: str(fd, 'titular', 80), destacado: str(fd, 'destacado', 40) } : {}) },
   };
   const mctx = await buildContext(ctx.supabase, ctx.bakery, { catalogOpen: ctx.access.base });
   content.alertas = reviewPiece(content, mctx);
@@ -294,16 +316,21 @@ export async function kitToCampaign(fd) {
   if (u.piecesLeft < 5) back(to, { error: 'No te quedan publicaciones suficientes este mes para la campaña.' });
   const k = kit.content || {};
   const text = k.posteo?.texto || '';
-  const tags = Array.isArray(k.posteo?.hashtags) ? k.posteo.hashtags.map((h) => `#${String(h).replace(/^#+/, '')}`) : [];
+  const tags = Array.isArray(k.posteo?.hashtags) ? [...new Set(k.posteo.hashtags.map((h) => `#${String(h).replace(/^#+/, '')}`))].slice(0, 5) : [];
   const base = { texto_facebook: text, hashtags: tags, llamado: 'Pedilo desde el link de la bio.', horario: '', escenas: [], placas: [], speech: '', ganchos: [], idea_visual: '' };
   const day = (n) => addDays(todayAR(), n);
   const benefits = Array.isArray(k.ficha?.beneficios) ? k.ficha.beneficios : [];
+  // Dirección de arte de cada pieza: la portada del kit en distintas plantillas (con foto si el producto la tiene).
+  const { data: prod } = kit.product_id ? await ctx.supabase.from('products').select('photo_url').eq('id', kit.product_id).maybeSingle() : { data: null };
+  const photo = !!prod?.photo_url;
+  const pt = k.portada || {};
+  const look = (plantilla, extra = {}) => ({ plantilla, titular: pt.titular || k.ficha?.promesa || kit.product_name, destacado: pt.destacado || '', bajada: pt.bajada || '', etiqueta: pt.etiqueta || '', llamado: pt.llamado || 'Pedilo por mensaje', lista: [], ...extra });
   const pieces = [
-    ['reel', 'Reel de 30 s', 1, { ...base, ganchos: k.reel30?.ganchos || [], escenas: k.reel30?.escenas || [], speech: k.speech_camara || '', texto: text, idea_visual: 'Seguí las escenas del guion.' }],
-    ['carrusel', 'Carrusel', 3, { ...base, placas: k.carrusel || [], texto: text, idea_visual: 'Una foto del producto por placa, con el texto arriba.' }],
-    ['historia', 'Historia', 4, { ...base, placas: [{ titulo: k.ficha?.promesa || kit.product_name, texto: k.ficha?.para_quien || '' }, ...benefits.slice(0, 3).map((b) => ({ titulo: kit.product_name, texto: b })), { titulo: '¿Lo querés?', texto: 'Pedilo desde el link.' }], speech: k.speech_camara || '', texto: text }],
-    ['reel', 'Reel de prueba (10 s)', 6, { ...base, ganchos: k.reel10?.gancho ? [k.reel10.gancho] : [], escenas: k.reel10?.escenas || [], texto: text, idea_visual: 'Publicalo como Trial Reel para probarlo con gente que no te sigue.' }],
-    ['post', 'Posteo', 8, { ...base, texto: text, idea_visual: 'La mejor foto del producto, con luz natural.' }],
+    ['reel', 'Reel de 30 s', 1, { ...base, ganchos: k.reel30?.ganchos || [], escenas: k.reel30?.escenas || [], speech: k.speech_camara || '', texto: text, idea_visual: 'Seguí las escenas del guion.', diseno: look(photo ? 'foto' : 'afiche', { titular: k.reel30?.ganchos?.[0] || pt.titular }) }],
+    ['carrusel', 'Carrusel', 3, { ...base, placas: k.carrusel || [], texto: text, idea_visual: 'Portada con la mejor foto; el resto de las placas ya están diseñadas.', diseno: look(photo ? 'marco' : 'afiche') }],
+    ['historia', 'Historia', 4, { ...base, placas: [...benefits.slice(0, 3).map((b, i) => ({ titulo: ['Por qué elegirlo', 'Lo que lo hace distinto', 'Para quién es'][i] || kit.product_name, texto: b })), { titulo: '¿Lo querés?', texto: 'Pedilo desde el link.' }], speech: k.speech_camara || '', texto: text, diseno: look(photo ? 'foto' : 'afiche') }],
+    ['reel', 'Reel de prueba (10 s)', 6, { ...base, ganchos: k.reel10?.gancho ? [k.reel10.gancho] : [], escenas: k.reel10?.escenas || [], texto: text, idea_visual: 'Publicalo como Trial Reel para probarlo con gente que no te sigue.', diseno: look(photo ? 'dividido' : 'afiche', { titular: k.reel10?.gancho || pt.titular }) }],
+    ['post', 'Posteo', 8, { ...base, texto: text, idea_visual: 'La mejor foto del producto, con luz natural.', diseno: benefits.length >= 2 ? look('lista', { lista: benefits.slice(0, 3).map((b) => String(b).split(/[,.:;]/)[0].slice(0, 34)) }) : look(photo ? 'marco' : 'afiche') }],
   ];
   const rows = pieces.map(([kind, label, n, content]) => ({
     bakery_id: ctx.bakery.id,

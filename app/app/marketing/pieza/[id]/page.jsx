@@ -6,7 +6,8 @@ import CopyLink from '../../../copy-link';
 import ConfirmButton from '../../../confirm-button';
 import Submit from '../../submit';
 import MarketingLocked from '../../locked';
-import { approvePiece, rejectPiece, requestChanges, editPiece, markPublished, deletePiece, cancelAutoPublish } from '../../actions';
+import { approvePiece, rejectPiece, requestChanges, editPiece, markPublished, deletePiece, cancelAutoPublish, setDesign } from '../../actions';
+import { TEMPLATES, alternatives, validTemplate } from '@/lib/marketing-design';
 import { createAdmin } from '@/lib/supabase';
 import { hasInstagram, getIgAccount } from '@/lib/instagram';
 import { KINDS, STATUS } from '@/lib/marketing';
@@ -33,13 +34,20 @@ export default async function Pieza({ params, searchParams }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { data: it } = await supabase.from('marketing_items').select('*').eq('bakery_id', bakery.id).eq('id', id).maybeSingle();
   if (!it) notFound();
-  const { data: product } = it.product_id ? await supabase.from('products').select('id,name').eq('id', it.product_id).maybeSingle() : { data: null };
+  const { data: product } = it.product_id ? await supabase.from('products').select('id,name,photo_url').eq('id', it.product_id).maybeSingle() : { data: null };
   const c = it.content || {};
   const tags = (c.hashtags || []).join(' ');
   const igText = [c.texto, tags].filter(Boolean).join('\n\n');
   const fbText = [c.texto_facebook || c.texto, tags].filter(Boolean).join('\n\n');
   const script = scriptText(c);
   const pending = it.status === 'para_aprobar';
+  const img = `/api/marketing/imagen/${it.id}`;
+  const v = encodeURIComponent(it.updated_at);
+  const hasPhoto = !!product?.photo_url;
+  const d = c.diseno || {};
+  const tpl = validTemplate(d.plantilla, { ...d, lista: d.lista || [] }, hasPhoto);
+  const alts = alternatives({ ...d, lista: d.lista || [] }, hasPhoto, tpl, 5);
+  const slides = (it.kind === 'carrusel' || it.kind === 'historia') && Array.isArray(c.placas) ? c.placas.slice(0, 9) : [];
   const ig = hasInstagram() ? await getIgAccount(createAdmin(), bakery.id) : null;
   const canAuto = !!(ig && ig.status === 'ok' && it.kind === 'post' && it.product_id);
   const badge = it.status === 'aprobada' || it.status === 'publicada' ? 'ok' : it.status === 'rechazada' ? 'bad' : 'warn';
@@ -63,12 +71,52 @@ export default async function Pieza({ params, searchParams }) {
       {it.status === 'rechazada' && it.reject_reason && <div className="alert info">Motivo del rechazo: {it.reject_reason}</div>}
 
       <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
-          <img src={`/api/marketing/imagen/${it.id}?v=${encodeURIComponent(it.updated_at)}`} alt="Imagen sugerida para la publicación" style={{ width: '100%', borderRadius: 12, border: '1px solid var(--line)', display: 'block' }} />
-          <div className="row" style={{ gap: 8, marginTop: 10 }}>
-            <a className="btn secondary small" href={`/api/marketing/imagen/${it.id}?descargar=1`}>Descargar imagen</a>
-            {c.idea_visual && <span className="muted" style={{ fontSize: 13 }}>Idea: {c.idea_visual}</span>}
+        <div className="card" id="imagen">
+          <img src={`${img}?v=${v}`} alt="Imagen de la publicación" style={{ width: '100%', borderRadius: 12, border: '1px solid var(--line)', display: 'block' }} />
+          <div className="row" style={{ gap: 8, marginTop: 10, alignItems: 'center' }}>
+            <a className="btn secondary small" href={`${img}?descargar=1`}>Descargar imagen</a>
+            <span className="muted" style={{ fontSize: 13 }}>Diseño: {TEMPLATES[tpl]?.label}</span>
           </div>
+          {!hasPhoto && product && (
+            <div className="alert info" style={{ marginTop: 12 }}>
+              «{product.name}» no tiene foto: por eso el diseño es solo tipográfico. Con una buena foto (luz natural, fondo limpio) la publicación mejora mucho. <Link href={`/app/productos/${product.id}`}>Subir foto →</Link>
+            </div>
+          )}
+          {c.idea_visual && <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>Idea de foto o video: {c.idea_visual}</p>}
+
+          {slides.length > 0 && (
+            <>
+              <h3 style={{ marginTop: 18 }}>{it.kind === 'historia' ? 'Pantallas de la historia' : 'Placas del carrusel'} ({slides.length + 1})</h3>
+              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6 }}>
+                {[0, ...slides.map((_, i) => i + 1)].map((n) => (
+                  <a key={n} href={`${img}?placa=${n}&descargar=1`} title={`Descargar ${n + 1}`} style={{ flex: '0 0 auto' }}>
+                    <img src={`${img}?placa=${n}&v=${v}`} alt={`Placa ${n + 1}`} loading="lazy" style={{ width: 120, borderRadius: 8, border: '1px solid var(--line)', display: 'block' }} />
+                  </a>
+                ))}
+              </div>
+              <p className="hint">Tocá cada una para descargarla. Subilas en este orden.</p>
+            </>
+          )}
+
+          {it.status !== 'publicada' && alts.length > 1 && (
+            <>
+              <h3 style={{ marginTop: 18 }}>Probá otro diseño</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 10 }}>
+                {alts.filter((t) => t !== tpl).map((t) => (
+                  <form key={t} action={setDesign}>
+                    <input type="hidden" name="id" value={it.id} />
+                    <input type="hidden" name="plantilla" value={t} />
+                    <button style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }} aria-label={`Usar el diseño ${TEMPLATES[t].label}`}>
+                      <img src={`${img}?plantilla=${t}&v=${v}`} alt="" loading="lazy" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--line)', display: 'block' }} />
+                      <span style={{ display: 'block', fontSize: 12, marginTop: 4, textAlign: 'center' }}>{TEMPLATES[t].label}</span>
+                    </button>
+                  </form>
+                ))}
+              </div>
+              <p className="hint">Los colores y tipografías salen de tu <Link href="/app/marketing/marca">identidad visual</Link>.</p>
+            </>
+          )}
+
           <h3 style={{ marginTop: 16 }}>Texto para Instagram</h3>
           <p style={{ whiteSpace: 'pre-wrap' }}>{c.texto}</p>
           {tags && <p className="muted" style={{ wordBreak: 'break-word' }}>{tags}</p>}
@@ -190,7 +238,9 @@ export default async function Pieza({ params, searchParams }) {
                 <div className="field"><label htmlFor="texto">Texto para Instagram</label><textarea id="texto" name="texto" rows={6} maxLength={2200} defaultValue={c.texto || ''} /></div>
                 <div className="field"><label htmlFor="texto_facebook">Texto para Facebook</label><textarea id="texto_facebook" name="texto_facebook" rows={4} maxLength={2200} defaultValue={c.texto_facebook || ''} /></div>
                 {c.speech ? <div className="field"><label htmlFor="speech">Para leer a cámara</label><textarea id="speech" name="speech" rows={4} maxLength={1500} defaultValue={c.speech} /></div> : null}
-                <div className="field"><label htmlFor="hashtags">Hashtags</label><input id="hashtags" name="hashtags" defaultValue={tags} /></div>
+                <div className="field"><label htmlFor="titular">Titular de la imagen</label><input id="titular" name="titular" maxLength={80} defaultValue={d.titular || ''} /></div>
+                <div className="field"><label htmlFor="destacado">Palabras a resaltar en el titular</label><input id="destacado" name="destacado" maxLength={40} defaultValue={d.destacado || ''} /></div>
+                <div className="field"><label htmlFor="hashtags">Hashtags (máximo 5)</label><input id="hashtags" name="hashtags" defaultValue={tags} /></div>
                 <div className="field"><label htmlFor="edate">Fecha</label><input id="edate" type="date" name="date" defaultValue={it.scheduled_for || ''} /></div>
                 <Submit className="btn block" pending="Guardando…">Guardar cambios</Submit>
               </form>
