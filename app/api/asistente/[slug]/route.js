@@ -18,6 +18,7 @@ import { reportError } from '@/lib/alerts';
 import { hasAI } from '@/lib/ai';
 import { money } from '@/lib/format';
 import { ATTR_COOKIE, attributionFromCookie } from '@/lib/marketing-growth';
+import { clientIp, allow, allowOrder, LIMITS, TOO_MANY } from '@/lib/antispam';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -143,6 +144,7 @@ export async function POST(req, { params }) {
   const settings = await loadSettings(admin, bakery.id);
   if (!access.assistant || (!settings.enabled && !test)) return json({ error: 'off' }, 403);
 
+  const ip = test ? null : await clientIp();
   try {
     let conv = await loadConversation(admin, bakery.id, body?.c, body?.t);
 
@@ -159,6 +161,9 @@ export async function POST(req, { params }) {
       return json({ ok: true });
     }
 
+    if (body?.confirm && conv) {
+      if (!(await allowOrder(admin, ip, bakery.id))) return json({ error: 'busy', message: TOO_MANY }, 429);
+    }
     if (body?.confirm && conv) return confirmOrder(admin, bakery, access, conv, slug, attributionFromCookie(req.cookies.get(ATTR_COOKIE)?.value, bakery.id));
 
     // Nota de voz: se pasa a texto y sigue como un mensaje escrito.
@@ -174,6 +179,8 @@ export async function POST(req, { params }) {
       isAudio = true;
     }
     if (!text) return json({ error: 'empty' }, 400);
+    const slowDown = { error: 'busy', message: 'Recibimos muchos mensajes desde tu conexión. Esperá unos minutos o escribile al negocio por WhatsApp.' };
+    if (!(await allow(admin, ip, 'chat-msg', LIMITS.chatMsg10m))) return json(slowDown, 429);
 
     if (!conv) {
       if (!test) {
@@ -185,6 +192,9 @@ export async function POST(req, { params }) {
         const since = new Date(Date.now() - 10 * 60000).toISOString();
         const { count } = await admin.from('assistant_conversations').select('id', { count: 'exact', head: true }).eq('bakery_id', bakery.id).gte('created_at', since);
         if ((count || 0) >= 40) return json({ error: 'busy' }, 429);
+        // Por conexión: charlas nuevas por hora y por día en este negocio.
+        const scope = `chat-nueva:${bakery.id}`;
+        if (!(await allow(admin, ip, `${scope}:h`, LIMITS.chatNewHour)) || !(await allow(admin, ip, `${scope}:d`, LIMITS.chatNewDay))) return json(slowDown, 429);
       }
       const visitor = cleanVisitor(body?.v);
       // Si el mismo navegador ya dejó su nombre o WhatsApp antes, se arranca con esos datos.

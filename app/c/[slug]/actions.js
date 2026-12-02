@@ -16,6 +16,7 @@ import { notify } from '@/lib/notifications';
 import { submitReceipt } from '@/lib/receipts';
 import { money, dateLabel } from '@/lib/format';
 import { ATTR_COOKIE, attributionFromCookie } from '@/lib/marketing-growth';
+import { clientIp, allowOrder, verifyCaptcha, TOO_MANY } from '@/lib/antispam';
 
 const str = (fd, k) => String(fd.get(k) ?? '').trim();
 
@@ -48,6 +49,10 @@ export async function placeOrder(fd) {
   const { data: product } = await admin.from('products').select('*').eq('id', productId).eq('bakery_id', bakery.id).eq('visible', true).maybeSingle();
   if (!product) redirect(`/c/${slug}`);
   if (str(fd, 'website')) redirect(`/c/${slug}`); // campo trampa anti-spam
+  const back = (msg) => redirect(`/c/${slug}?p=${productId}&q=${encodeURIComponent(qty)}&error=${encodeURIComponent(msg)}`);
+  const ip = await clientIp();
+  if (!(await verifyCaptcha(str(fd, 'cf-turnstile-response'), ip))) back('Confirmá que no sos un robot (el recuadro de abajo) y volvé a enviar.');
+  if (!(await allowOrder(admin, ip, bakery.id))) back(TOO_MANY);
 
   const selectedOptions = {};
   (product.options || []).forEach((_, gi) => { selectedOptions[gi] = str(fd, `opt_${gi}`); });
@@ -121,6 +126,10 @@ export async function placeSubscription(fd) {
   const { data: product } = await admin.from('products').select('*').eq('id', productId).eq('bakery_id', bakery.id).eq('visible', true).eq('allow_subscription', true).maybeSingle();
   if (!product) redirect(`/c/${slug}`);
   if (str(fd, 'website')) redirect(`/c/${slug}`);
+  const backSub = (msg) => redirect(`/c/${slug}?p=${productId}&modo=suscripcion&error=${encodeURIComponent(msg)}`);
+  const ip = await clientIp();
+  if (!(await verifyCaptcha(str(fd, 'cf-turnstile-response'), ip))) backSub('Confirmá que no sos un robot (el recuadro de abajo) y volvé a enviar.');
+  if (!(await allowOrder(admin, ip, bakery.id))) backSub(TOO_MANY);
   let sub = null;
   let err = null;
   try {

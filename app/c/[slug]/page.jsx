@@ -7,6 +7,7 @@ import { moduleAccess } from '@/lib/modules';
 import { availableDates, reservedByProduct } from '@/lib/orders';
 import { money, dateLabel, WEEKDAYS } from '@/lib/format';
 import { placeOrder, placeSubscription } from './actions';
+import { turnstileSiteKey } from '@/lib/antispam';
 import { QtyPicker, FulfillmentFields, FormMemory, PhotoField } from './order-helpers';
 import MediaGallery from './media-gallery';
 import Tryon from './tryon';
@@ -50,6 +51,18 @@ function waLink(num) {
 }
 
 const Trap = () => <input type="text" name="website" tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: '-9999px' }} aria-hidden="true" />;
+// Captcha de Cloudflare Turnstile (solo si está configurado). «interaction-only»: no se ve salvo que haga falta.
+// Cloudflare agrega solo el campo cf-turnstile-response al formulario.
+const Captcha = () => {
+  const key = turnstileSiteKey();
+  if (!key) return null;
+  return (
+    <>
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
+      <div className="cf-turnstile" data-sitekey={key} data-appearance="interaction-only" data-language="es" style={{ margin: '8px 0' }} />
+    </>
+  );
+};
 
 function DeliveryFields({ bakery, noSlots = false, part = 'all' }) {
   return (
@@ -206,6 +219,7 @@ export default async function Catalogo({ params, searchParams }) {
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="product_id" value={selected.id} />
                     <Trap />
+                    <Captcha />
                     <FormMemory storageKey={`af-susc-${selected.id}`} restore={!!sp.error} />
                     <div className="grid grid-2" style={{ gap: 8 }}>
                       <div className="field"><label>Cantidad por entrega</label><input name="quantity" type="number" min="1" max="50" defaultValue="1" /></div>
@@ -241,6 +255,7 @@ export default async function Catalogo({ params, searchParams }) {
                       <input type="hidden" name="product_id" value={selected.id} />
                       <input type="hidden" name="quantity" value={qty} />
                       <Trap />
+                    <Captcha />
                       <FormMemory storageKey={`af-pedido-${selected.id}`} restore={!!sp.error} />
                       {groups.length > 0 && (
                         <div className="ostep">
