@@ -927,7 +927,8 @@ export async function subscribe(fd) {
       backUrl: `${appUrl()}/app/plan`,
       ...(annual ? { frequency: 12, frequencyType: 'months' } : {}),
     });
-    await createAdmin().from('subscriptions').update({ mp_preapproval_id: pre.id, amount, updated_at: new Date().toISOString() }).eq('bakery_id', bakery.id);
+    // Queda como pendiente: la suscripción vigente (si hay) no cambia hasta que Mercado Pago avise que esta se autorizó.
+    await createAdmin().from('subscriptions').update({ mp_preapproval_pending: pre.id, updated_at: new Date().toISOString() }).eq('bakery_id', bakery.id);
     url = pre.init_point;
   } catch (e) {
     err = e.message;

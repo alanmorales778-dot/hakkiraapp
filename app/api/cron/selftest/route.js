@@ -41,7 +41,9 @@ async function run(request) {
   await check('landing', page('/', 'href="/registro'));
   await check('login', page('/login', 'Hola de nuevo'));
   await check('registro', page('/registro', 'Probá 14 días gratis'));
-  await check('legal', page('/legal', 'Ley 25.326'));
+  // Los legales se separaron en /terminos y /privacidad (la ley de datos personales está en privacidad).
+  await check('legales', page('/legal', '/privacidad'));
+  await check('privacidad', page('/privacidad', 'Ley N° 25.326'));
   await check('admin sin sesión redirige', page('/admin', null, 307));
   await check('entrada del panel admin', page('/admin/login', 'Panel de administración'));
   await check('panel sin sesión redirige', page('/app', null, 307));
@@ -72,7 +74,8 @@ async function run(request) {
       await admin.from('orders').delete().eq('id', order.id);
       return true;
     }
-    return true; // sin cuentas de prueba con productos: nada que probar
+    // Sin una cuenta de prueba con productos este control no prueba nada: se avisa para crear una (Admin → Pruebas).
+    return 'no hay cuenta de prueba con productos (crear una en Admin → Pruebas)';
   });
 
   const { data: bakeries } = await admin.from('bakeries').select('slug').order('created_at', { ascending: false }).limit(30);

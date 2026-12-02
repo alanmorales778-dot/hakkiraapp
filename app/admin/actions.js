@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { requireAdmin, audit, accessLink, randomCode, QA_SCENARIOS, ROLES, getAdminRole } from '@/lib/admin';
+import { requireAdmin, audit, accessLink, randomCode, QA_SCENARIOS, ROLES, ROLE_RANK, getAdminRole } from '@/lib/admin';
 import { createClient } from '@/lib/supabase';
 import { seedTestBusiness } from '@/lib/admin-seed';
 import { RUBROS, rubroOf } from '@/lib/rubros';
@@ -75,6 +75,8 @@ export async function setPlan(fd) {
     has_assistant: fd.get('has_assistant') === 'on',
     has_base: fd.get('has_base') === 'on',
     amount: Number.isFinite(amount) ? amount : null,
+    // El monto que se carga a mano es por mes.
+    ...(Number.isFinite(amount) ? { billing_period: 'mensual' } : {}),
     updated_at: new Date().toISOString(),
   };
   const { error } = await ctx.admin.from('subscriptions').update(patch).eq('bakery_id', id);
@@ -135,6 +137,15 @@ export async function makeAccessLink(prev, fd) {
     const ctx = await requireAdmin('view');
     if (kind === 'recovery') {
       if (!ctx.can('support')) return { error: 'Tu perfil no tiene permiso.' };
+      // Con este link se entra a la cuenta: para alguien del equipo con un perfil igual o mayor, solo lo genera el Dueño.
+      if (ctx.role !== 'owner') {
+        const { data: rows } = await ctx.admin.rpc('admin_user_overview');
+        const target = (rows || []).find((x) => x.email?.toLowerCase() === email);
+        if (target?.admin_role && target.user_id !== ctx.user.id && ROLE_RANK[target.admin_role] >= ROLE_RANK[ctx.role]) {
+          await audit(ctx, 'link_nueva_clave_rechazado', email);
+          return { error: 'Esa cuenta es del equipo con un perfil igual o mayor que el tuyo: el link lo tiene que generar el Dueño.' };
+        }
+      }
       const { url } = await accessLink(ctx.admin, 'recovery', email, { next: '/nueva-clave' });
       await audit(ctx, 'link_nueva_clave', email);
       return { url, note: 'Link para que elija una contraseña nueva. Vale una sola vez y vence en 24 h.' };

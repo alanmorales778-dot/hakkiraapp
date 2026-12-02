@@ -29,6 +29,7 @@ export default async function Ficha({ params, searchParams }) {
   let errors = [];
   let audits = [];
   let pilot = null;
+  let subPeriod = null;
   if (r.bakery_id) {
     const { data: noteRow } = await admin.from('bakery_admin_notes').select('notes').eq('bakery_id', r.bakery_id).maybeSingle();
     ({ data: bakery } = await admin.from('bakeries').select('id,name,slug,business_type,whatsapp_contact,pickup_address,created_at,suspended_reason,is_test,google_email,mp_access_token_enc,wa_phone_number_id,logo_url').eq('id', r.bakery_id).single());
@@ -36,6 +37,8 @@ export default async function Ficha({ params, searchParams }) {
     ({ data: orders } = await admin.from('orders').select('id,product_name,customer_name,total,status,date,created_at,channel').eq('bakery_id', r.bakery_id).order('created_at', { ascending: false }).limit(8));
     ({ data: feedback } = await admin.from('pilot_feedback').select('id,kind,rating,message,status,created_at').eq('bakery_id', r.bakery_id).order('created_at', { ascending: false }).limit(10));
     ({ data: errors } = await admin.from('app_errors').select('id,at,source,message').eq('bakery_id', r.bakery_id).order('at', { ascending: false }).limit(10));
+    const { data: subRow } = await admin.from('subscriptions').select('billing_period').eq('bakery_id', r.bakery_id).maybeSingle();
+    subPeriod = subRow?.billing_period || null;
     ({ data: pilot } = await admin.from('pilot_participants').select('*, pilot_invites(code,label)').eq('bakery_id', r.bakery_id).maybeSingle());
   }
   ({ data: audits } = await admin.from('admin_audit').select('at,admin_email,action,details').in('target', [r.bakery_id, r.email].filter(Boolean)).order('at', { ascending: false }).limit(15));
@@ -90,9 +93,9 @@ export default async function Ficha({ params, searchParams }) {
               <p>
                 Estado: <strong>{r.sub_status || '—'}</strong>
                 {r.sub_status === 'trial' && r.trial_ends_at && <> · prueba hasta {dateTimeLabel(r.trial_ends_at)} ({dl > 0 ? `${dl} días` : 'vencida'})</>}
-                {r.amount ? <> · {money(r.amount)}/mes</> : null}
+                {r.amount ? <> · {money(r.amount)}{subPeriod === 'anual' ? '/año' : '/mes'}</> : null}
               </p>
-              <p className="muted" style={{ fontSize: 13 }}>Módulos: {[r.has_base !== false && 'Base', r.has_costs && 'Costos', r.has_recurring && 'Recurrentes', r.has_whatsapp && 'Bot WhatsApp', r.has_marketing && 'Marketing IA', r.has_assistant && 'Asistente IA'].filter(Boolean).join(' · ') || 'ninguno'}</p>
+              <p className="muted" style={{ fontSize: 13 }}>Módulos: {st.key === 'prueba' ? 'todos (prueba gratis)' : [r.has_base !== false && 'Base', r.has_costs && 'Costos', r.has_recurring && 'Recurrentes', r.has_whatsapp && 'Bot WhatsApp', r.has_marketing && 'Marketing IA', r.has_assistant && 'Asistente IA'].filter(Boolean).join(' · ') || 'ninguno'}</p>
               {can('support') && (
                 <form action={extendTrial} className="adm-inline" style={{ marginBottom: 12 }}>
                   <input type="hidden" name="bakery_id" value={r.bakery_id} />

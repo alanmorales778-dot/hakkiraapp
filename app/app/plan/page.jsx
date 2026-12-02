@@ -14,15 +14,20 @@ export default async function Plan({ searchParams }) {
   let { bakery, sub, access } = await requireBakery();
 
   // Al volver de Mercado Pago, sincronizar el estado sin esperar el webhook
-  if (sub?.mp_preapproval_id && sub.status !== 'active' && process.env.MP_PLATFORM_ACCESS_TOKEN) {
-    try {
-      const pre = await getPreapproval(process.env.MP_PLATFORM_ACCESS_TOKEN, sub.mp_preapproval_id);
-      const updated = await applyPreapproval(createAdmin(), pre);
-      if (updated) {
-        sub = updated;
-        access = moduleAccess(sub, bakery);
-      }
-    } catch {}
+  // (la que empezó a pagar y, si no está activa, la vigente)
+  const toSync = [sub?.mp_preapproval_pending, sub?.status !== 'active' && sub?.mp_preapproval_id].filter(Boolean);
+  if (toSync.length && process.env.MP_PLATFORM_ACCESS_TOKEN) {
+    for (const id of [...new Set(toSync)]) {
+      try {
+        const pre = await getPreapproval(process.env.MP_PLATFORM_ACCESS_TOKEN, id);
+        if (String(pre?.external_reference || '').split('|')[0] !== bakery.id) continue;
+        const updated = await applyPreapproval(createAdmin(), pre);
+        if (updated) {
+          sub = updated;
+          access = moduleAccess(sub, bakery);
+        }
+      } catch {}
+    }
   }
 
   return (
@@ -33,7 +38,7 @@ export default async function Plan({ searchParams }) {
         {access.trial && <p>Estás en la <strong>prueba gratis</strong> con todos los módulos hasta el {dateTimeLabel(access.trialEnds)}.</p>}
         {access.active && (
           <p>
-            Suscripción <span className="badge ok">activa</span>: {[sub.has_base !== false && 'Base', sub.has_base !== false && sub.has_costs && 'Costos y producción', sub.has_base !== false && sub.has_recurring && 'Pedidos recurrentes', sub.has_base !== false && sub.has_whatsapp && 'Bot de WhatsApp', sub.has_marketing && 'Marketing IA', sub.has_assistant && 'Asistente IA'].filter(Boolean).join(' + ')} · {money(sub.amount)} por mes.
+            Suscripción <span className="badge ok">activa</span>: {[sub.has_base !== false && 'Base', sub.has_base !== false && sub.has_costs && 'Costos y producción', sub.has_base !== false && sub.has_recurring && 'Pedidos recurrentes', sub.has_base !== false && sub.has_whatsapp && 'Bot de WhatsApp', sub.has_marketing && 'Marketing IA', sub.has_assistant && 'Asistente IA'].filter(Boolean).join(' + ')} · {sub.billing_period === 'anual' ? `${money(sub.amount)} por año` : `${money(sub.amount)} por mes`}.
             Para cambiar o cancelar, gestionala desde tu cuenta de Mercado Pago (Suscripciones).
           </p>
         )}

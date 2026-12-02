@@ -3,6 +3,7 @@ import { requireAdmin, overview, accountState, daysLeft, ago } from '@/lib/admin
 import { money } from '@/lib/format';
 import { RUBROS } from '@/lib/rubros';
 import { Flash } from '@/app/app/ui';
+import { monthlyAmount } from '@/lib/billing';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,14 +55,18 @@ export default async function AdminHome({ searchParams }) {
   const withBiz = real.filter((r) => r.bakery_id);
   const states = real.map((r) => accountState(r).key);
   const count = (k) => states.filter((s) => s === k).length;
-  const mrr = withBiz.filter((r) => r.sub_status === 'active' && !r.suspended_at).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  // Ingreso por mes: el plan anual se cobra una vez por año (10 meses), así que se reparte en 12.
+  const { data: periods } = await admin.from('subscriptions').select('bakery_id,billing_period').eq('status', 'active');
+  const periodOf = new Map((periods || []).map((p) => [p.bakery_id, p.billing_period]));
+  const mrr = withBiz.filter((r) => r.sub_status === 'active' && !r.suspended_at).reduce((s, r) => s + monthlyAmount({ amount: r.amount, billing_period: periodOf.get(r.bakery_id) }), 0);
   const ended = count('activo') + count('vencido') + count('cancelado');
   const conversion = ended ? Math.round((100 * count('activo')) / ended) : null;
   const active7 = real.filter((r) => r.last_sign_in_at && Date.now() - new Date(r.last_sign_in_at).getTime() < WEEK).length;
   const orders30 = withBiz.reduce((s, r) => s + Number(r.orders_30d || 0), 0);
   const new30 = withBiz.filter((r) => Date.now() - new Date(r.bakery_created_at).getTime() < 30 * 86400000).length;
 
-  const testIds = new Set(rows.filter((r) => r.is_test).map((r) => r.bakery_id));
+  // Mismo criterio que los números de arriba: sin cuentas de prueba ni del equipo.
+  const testIds = new Set(rows.filter((r) => r.bakery_id && (r.is_test || r.admin_role)).map((r) => r.bakery_id));
   const { data: recentOrders } = await admin.from('orders').select('created_at,bakery_id').gte('created_at', new Date(Date.now() - 8 * WEEK).toISOString()).limit(10000);
   const ordersWeeks = weekBuckets((recentOrders || []).filter((o) => !testIds.has(o.bakery_id)).map((o) => o.created_at));
   const signupWeeks = weekBuckets(withBiz.map((r) => r.bakery_created_at));
