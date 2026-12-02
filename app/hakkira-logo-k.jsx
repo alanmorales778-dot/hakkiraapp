@@ -3,7 +3,8 @@
 // Logo principal de HakkiraApp para el hero de la landing (versión K · Capas del servicio).
 // Un pedido (pelota roja) atraviesa 3 placas de vidrio: Pedido por link → Agenda y cobro → Tu ganancia.
 // Se abre y se cierra en un ciclo de 8 s, sigue al mouse y respeta «reducir movimiento».
-// Sin dependencias. Fuentes: Bricolage Grotesque 800, Inter y JetBrains Mono (cargadas en app/layout.jsx).
+// Sin dependencias. Fuentes: Bricolage Grotesque 800, Inter y JetBrains Mono (cargadas en app/layout.jsx,
+// las dos primeras recortadas a las letras que usan: si agregás texto con estas fuentes, sumá sus letras en BRAND_TEXT).
 // `width`/`height`: tamaño de la escena a escala 1; se achica sola al ancho disponible.
 
 import { useEffect, useRef, useState } from 'react';
