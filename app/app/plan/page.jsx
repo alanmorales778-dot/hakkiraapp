@@ -1,4 +1,5 @@
 import CopyLink from '../copy-link';
+import PlanChooser from './plan-chooser';
 import { appUrl } from '@/lib/env';
 import { requireBakery } from '@/lib/session';
 import { subscribe } from '../actions';
@@ -41,36 +42,19 @@ export default async function Plan({ searchParams }) {
       </div>
 
       {!access.active && (
-        <div className="card">
-          <h2>Elegí tus módulos</h2>
-          <form action={subscribe}>
-            <div className="stack">
-              <label className="inline-label"><input type="radio" name="pack" value="completo" defaultChecked={!access.agentsOnly} /> <strong>HakkiraApp para tu negocio</strong>: la Base y los módulos que elijas abajo.</label>
-              <label className="inline-label"><input type="radio" name="pack" value="agentes" defaultChecked={access.agentsOnly} /> <strong>Solo agentes de IA</strong>: Marketing IA y/o Asistente IA, sin agenda ni pedidos online ({money(PRICES.marketing)}/mes cada uno).</label>
-            </div>
-            <h3 style={{ marginTop: 16 }}>Módulos de la Base (si elegiste HakkiraApp para tu negocio)</h3>
-            <div className="stack">
-              <label className="inline-label"><input type="checkbox" checked readOnly disabled /> Base: agenda, cupos, señas, saldo, clientes, catálogo con personalización y stock — {money(PRICES.base)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="costs" defaultChecked /> Costos y producción: recetas, precio mínimo, hoja de producción, lista de compras y rentabilidad — +{money(PRICES.costs)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="recurring" /> Pedidos recurrentes: suscripciones semanales con débito automático — +{money(PRICES.recurring)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="whatsapp" /> Bot de WhatsApp — +{money(PRICES.whatsapp)}/mes (+ costo de mensajes de Meta)</label>
-            </div>
-            <h3 style={{ marginTop: 16 }}>Agentes de IA (con la Base o solos)</h3>
-            <div className="stack">
-              <label className="inline-label"><input type="checkbox" name="marketing" defaultChecked={access.marketingOnly} /> Marketing IA: publicaciones, guiones de reels, kits de venta por producto y aprobación antes de publicar — +{money(PRICES.marketing)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="asistente" defaultChecked={access.assistantOnly} /> Asistente IA: chat en tu catálogo que atiende a tus clientes las 24 h con tus productos, precios y lugares reales ({ASSISTANT_LIMITS.conversations} conversaciones por mes) — +{money(PRICES.asistente)}/mes</label>
-            </div>
-            <div className="field" style={{ marginTop: 12 }}>
-              <label>¿Cómo querés pagar?</label>
-              <div className="stack">
-                <label className="inline-label"><input type="radio" name="period" value="mensual" defaultChecked /> Mensual: se cobra todos los meses, cancelás cuando quieras.</label>
-                <label className="inline-label"><input type="radio" name="period" value="anual" /> Anual: pagás 10 meses y usás 12 (<strong>2 meses gratis</strong>).</label>
-              </div>
-            </div>
-            <p className="muted">Se cobra con Mercado Pago.</p>
-            <button className="btn">Suscribirme con Mercado Pago</button>
-          </form>
-        </div>
+        <>
+          <h2 style={{ marginTop: 8 }}>Elegí tu plan</h2>
+          <p className="muted" style={{ marginTop: -4 }}>Marcá lo que querés usar y el total se arma solo en «Tu plan». Precios finales en pesos.</p>
+          <PlanChooser
+            action={subscribe}
+            prices={PRICES}
+            assistantConversations={ASSISTANT_LIMITS.conversations}
+            initial={{
+              pack: access.agentsOnly ? 'agentes' : 'completo',
+              on: { costs: true, recurring: false, whatsapp: false, marketing: !!access.marketingOnly, asistente: !!access.assistantOnly },
+            }}
+          />
+        </>
       )}
 
       {bakery.referral_code && (
