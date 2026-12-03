@@ -87,6 +87,7 @@ function DeliveryFields({ bakery, noSlots = false, part = 'all' }) {
         deliveryEnabled={!!bakery.delivery_enabled}
         noPickupAddress={!bakery.pickup_address}
         preferEnvio={rubroOf(bakery).link.mode === 'visita'}
+        noRetiro={rubroOf(bakery).link.mode === 'visita' && !bakery.pickup_address}
         label={rubroOf(bakery).link.mode === 'visita' ? 'Dónde' : 'Entrega'}
       />}
       {part !== 'where' && (

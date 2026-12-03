@@ -178,7 +178,7 @@ export async function uploadReceipt(fd) {
     err = e.message;
   }
   if (err) redirect(withMsg(here, 'error', err));
-  redirect(withMsg(here, 'ok', r.ok ? '¡Listo! Verificamos tu comprobante y tu pedido quedó confirmado.' : 'Recibimos tu comprobante. El negocio lo va a revisar y te confirma.'));
+  redirect(withMsg(here, 'ok', r.ok ? `¡Gracias! Recibimos tu comprobante y coincide con la seña. ${bakery.name} lo confirma apenas vea la transferencia en su cuenta; tu lugar ya quedó guardado.` : `Recibimos tu comprobante. ${bakery.name} lo va a revisar y te confirma; tu lugar ya quedó guardado.`));
 }
 
 // «Voy» / «No puedo» desde el recordatorio

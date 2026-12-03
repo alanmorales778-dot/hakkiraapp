@@ -81,7 +81,7 @@ export default async function Agenda({ searchParams }) {
     .limit(500);
   const owed = (unpaid || []).map(balanceDue).filter((n) => n > 0);
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-  const { data: paidWeek } = await supabase.from('orders').select('deposit_amount').eq('bakery_id', bakery.id).gte('paid_at', weekAgo).limit(1000);
+  const { data: paidWeek } = await supabase.from('orders').select('deposit_amount').eq('bakery_id', bakery.id).gte('paid_at', weekAgo).is('deposit_refunded_at', null).limit(1000);
   const depositsWeek = (paidWeek || []).reduce((s, o) => s + Number(o.deposit_amount || 0), 0);
   let shopping = null;
   if (access.costs) {
@@ -127,6 +127,16 @@ export default async function Agenda({ searchParams }) {
   const todo = [];
   if (bakery.last_sync_error) todo.push({ tone: 'bad', text: <>Problema con tus planillas: {bakery.last_sync_error}</>, href: '/app/configuracion#drive', cta: 'Revisar' });
   if (owed.length > 0) todo.push({ tone: 'warn', text: <>Te deben <strong>{money(owed.reduce((a, b) => a + b, 0))}</strong> de {owed.length} {owed.length === 1 ? `${T.order} que ya pasó` : `${T.orders.toLowerCase()} que ya pasaron`}.</>, href: '/app/cobros', cta: 'Cobrar' });
+  // Señas pendientes: primero los comprobantes que mandaron (hay que mirar la cuenta y tocar «Seña cobrada»),
+  // después los que todavía no pagaron, con el vencimiento más cercano.
+  const waiting = active.filter((o) => o.status === 'pendiente_sena');
+  const withReceipt = waiting.filter((o) => o.receipt_path);
+  const noReceipt = waiting.filter((o) => !o.receipt_path && Number(o.deposit_amount) > 0);
+  if (withReceipt.length > 0) todo.push({ tone: 'warn', text: <><strong>{withReceipt.length === 1 ? `${withReceipt[0].customer_name} mandó el comprobante` : `${withReceipt.length} clientes mandaron el comprobante`}</strong> de la seña. Fijate que haya entrado en tu cuenta y tocá «Seña cobrada».</>, href: '/app/pedidos?f=pendiente_sena', cta: 'Revisar' });
+  if (noReceipt.length > 0) {
+    const next = noReceipt.filter((o) => o.expires_at).sort((a, b) => String(a.expires_at).localeCompare(String(b.expires_at)))[0];
+    todo.push({ tone: 'info', text: <>{noReceipt.length === 1 ? `1 ${T.order} espera` : `${noReceipt.length} ${T.orders.toLowerCase()} esperan`} la seña{next ? <> · el primero vence {new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(next.expires_at))}</> : null}.</>, href: '/app/pedidos?f=pendiente_sena', cta: 'Ver' });
+  }
   if (underMin.length > 0) todo.push({ tone: 'bad', text: <><strong>{underMin.length} {underMin.length === 1 ? `${T.item} está` : `${T.items.toLowerCase()} están`} por debajo de tu margen</strong>: {underMin.slice(0, 3).map((p) => p.name).join(', ')}{underMin.length > 3 ? '…' : ''}</>, href: '/app/productos', cta: 'Ver precios' });
   if (!bakery.pickup_address && active.some((o) => o.fulfillment === 'retiro')) todo.push({ tone: 'warn', text: <>Tenés {T.orders.toLowerCase()} «{T.retiro.toLowerCase()}» y falta tu dirección.</>, href: '/app/configuracion', cta: 'Cargar' });
   if (shopping) todo.push({ tone: 'info', text: <>Para los próximos 3 días vas a usar {shopping.rows.slice(0, 3).map((r) => r.name.toLowerCase()).join(', ')}{shopping.rows.length > 3 ? ` y ${shopping.rows.length - 3} más` : ''}{shopping.total ? ` (unos ${money(shopping.total)})` : ''}.</>, href: `/app/produccion?desde=${today}&hasta=${addDays(today, 2)}&ver=compras`, cta: 'Lista de compras' });

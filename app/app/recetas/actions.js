@@ -98,8 +98,13 @@ export async function saveRecipe(fd) {
   if (y !== null && (y <= 0 || y > 100000)) back(to, { error: 'El rinde tiene que ser un número mayor a 0.' });
   let err = null;
   let n = 0;
+  let added = 0;
+  const { data: prodNames } = await admin.from('products').select('name').eq('bakery_id', bakery.id).limit(1000);
+  const isProductName = (nm) => (prodNames || []).some((x) => normName(x.name) === normName(nm));
   try {
     n = await replaceRecipe(admin, p.id, items, { recipeYield: y || 1, notes: str(fd, 'recipe_notes') });
+    // Los insumos nuevos de la receta se suman a Insumos sin precio, para que aparezcan para completar.
+    added = await addMissingIngredients(admin, bakery, items.filter((it) => !isProductName(it.name)));
     await recomputeCosts(admin, bakery); // todas: este producto puede ser sub-receta de otros
     await pushStockToSheet(admin, bakery, [p.id]);
   } catch (e) {
@@ -109,7 +114,7 @@ export async function saveRecipe(fd) {
   if (err) back(to, { error: err });
   back(to, bad.length
     ? { error: `Se guardó la receta, pero faltó la cantidad en: ${bad.join(', ')}. Esas filas no se guardaron.` }
-    : { ok: n ? `Receta de «${p.name}» guardada (${n} ${n === 1 ? 'ingrediente' : 'ingredientes'}).` : `La receta de «${p.name}» quedó vacía.` });
+    : { ok: n ? `Receta de «${p.name}» guardada (${n} ${n === 1 ? 'ingrediente' : 'ingredientes'}).${added ? ` Sumamos ${added} ${added === 1 ? 'insumo nuevo' : 'insumos nuevos'} a Insumos: completales presentación y precio para ver el costo.` : ''}` : `La receta de «${p.name}» quedó vacía.` });
 }
 
 // ---------- Importar: archivo, link de Drive o foto ----------

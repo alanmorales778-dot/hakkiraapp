@@ -1,3 +1,4 @@
+import ManualProduct from './manual-product';
 import { rubroOf } from '@/lib/rubros';
 import Link from 'next/link';
 import { requireBakery } from '@/lib/session';
@@ -23,11 +24,12 @@ const FILTERS = [
 ];
 const CHANNEL = { whatsapp: 'WhatsApp', manual: 'Cargado a mano', suscripcion: 'Recurrente', web: 'Tu link', asistente: 'Asistente IA' };
 
-function Action({ id, status, label, cls = 'secondary', confirm, back }) {
+function Action({ id, status, label, cls = 'secondary', confirm, back, extra = {} }) {
   return (
     <form action={changeOrderStatus}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
+      {Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {back && <input type="hidden" name="back" value={back} />}
       {confirm ? <ConfirmButton className={`btn small ${cls}`} message={confirm}>{label}</ConfirmButton> : <button className={`btn small ${cls}`}>{label}</button>}
     </form>
@@ -103,7 +105,14 @@ function EditOrder({ o, bakery, T, open, back }) {
       </form>
       <div className="fold-actions">
         <span className="muted" style={{ fontSize: 13 }}>¿El cliente ya no lo quiere?</span>
-        <Action id={o.id} status="cancelado" label={`Cancelar ${T.order}`} cls="danger" back={back} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name} (${o.quantity} × ${o.product_name}, ${dateLabel(o.date)})?${o.paid_at ? ' Ya pagó la seña: acordá con el cliente la devolución.' : ''} Se libera el cupo.`} />
+        {o.paid_at && Number(o.deposit_amount) > 0 ? (
+          <>
+            <Action id={o.id} status="cancelado" label="Cancelar y devolví la seña" cls="danger" back={back} extra={{ refunded: '1' }} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name} y anotar que le devolviste la seña de ${money(o.deposit_amount)}? No se cuenta como cobrado. Se libera el cupo.`} />
+            <Action id={o.id} status="cancelado" label="Cancelar (la seña queda)" cls="danger" back={back} extra={{ kept: '1' }} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name}? La seña de ${money(o.deposit_amount)} queda cobrada (según tus condiciones). Se libera el cupo.`} />
+          </>
+        ) : (
+          <Action id={o.id} status="cancelado" label={`Cancelar ${T.order}`} cls="danger" back={back} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name} (${o.quantity} × ${o.product_name}, ${dateLabel(o.date)})? Se libera el cupo.`} />
+        )}
       </div>
     </details>
   );
@@ -142,7 +151,7 @@ export default async function Pedidos({ searchParams }) {
   const recentCut = new Date(Date.now() - 10 * 60000).toISOString();
   const [{ data: rawOrders0 }, { data: products }, { data: justChanged }] = await Promise.all([
     q.limit(300),
-    supabase.from('products').select('id,name,price').eq('bakery_id', bakery.id).not('sheet_row', 'is', null).order('sheet_row'),
+    supabase.from('products').select('id,name,price,options').eq('bakery_id', bakery.id).not('sheet_row', 'is', null).order('sheet_row'),
     // Recién entregados o cancelados: siguen a la vista unos minutos para poder tocar «Deshacer».
     filter === 'activos'
       ? supabase.from('orders').select('*').eq('bakery_id', bakery.id).in('status', ['entregado', 'cancelado']).gte('status_changed_at', recentCut).limit(20)
@@ -175,6 +184,7 @@ export default async function Pedidos({ searchParams }) {
     || normName(`${o.customer_name} ${o.product_name}`).includes(needle)
     || (digits.length >= 3 && String(o.customer_phone || '').replace(/\D/g, '').includes(digits)));
   const self = `/app/pedidos?${new URLSearchParams({ ...(filter !== 'activos' ? { f: filter } : {}), ...(search ? { q: search } : {}) })}`;
+  const today = todayAR();
   const showNew = !!sp.nuevo;
 
   return (
@@ -194,12 +204,7 @@ export default async function Pedidos({ searchParams }) {
         ) : (
           <form action={createManualOrder}>
             <div className="grid grid-3" style={{ gap: 10 }}>
-              <div className="field">
-                <label>Producto</label>
-                <select name="product_id" required>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.name} ({money(p.price)})</option>)}
-                </select>
-              </div>
+              <ManualProduct products={products.map((p) => ({ id: p.id, name: p.name, price: p.price, options: p.options || [] }))} />
               <div className="field"><label>Cantidad</label><input name="quantity" type="number" min="1" defaultValue="1" required /></div>
               <div className="field"><label>Fecha</label><input name="date" type="date" required defaultValue={addDays(todayAR(), 1)} /></div>
               <div className="field">
@@ -275,7 +280,7 @@ export default async function Pedidos({ searchParams }) {
                       {o.quote_accepted_at && <span className="badge ok">Presupuesto aceptado</span>}
                       {o.receipt_path && (
                         <span className={`badge ${o.receipt_check?.ok ? 'ok' : 'warn'}`}>
-                          Comprobante {o.receipt_check?.ok ? 'verificado ✓' : 'para revisar'}
+                          Comprobante {o.receipt_check?.ok ? (o.status === 'pendiente_sena' || o.status === 'vencido' ? 'coincide: fijate que haya entrado y tocá «Seña cobrada»' : 'coincidía ✓') : 'para revisar'}
                           {receipts.get(o.id) && <> · <a href={receipts.get(o.id)} target="_blank" rel="noreferrer">ver</a></>}
                         </span>
                       )}
@@ -292,6 +297,7 @@ export default async function Pedidos({ searchParams }) {
                   <div className="item-actions">
                     {o.status === 'pendiente_sena' && <Action id={o.id} status="confirmado" label={T.link.mode === 'visita' && !(Number(o.deposit_amount) > 0) ? 'Confirmar' : 'Seña cobrada'} cls="" back={self} />}
                     {o.status === 'confirmado' && <Action id={o.id} status="entregado" label={T.link.mode === 'visita' ? 'Terminado' : T.key === 'belleza' ? 'Atendido' : 'Entregado'} cls="" back={self} />}
+                    {o.status === 'confirmado' && o.date <= today && <Action id={o.id} status="cancelado" label={T.link.mode === 'turno' ? 'No vino' : T.link.mode === 'visita' ? 'No estaba' : 'No lo retiró'} back={self} extra={{ no_show: '1' }} confirm={`¿Marcar que ${o.customer_name} ${T.link.mode === 'turno' ? 'no vino' : T.link.mode === 'visita' ? 'no estaba en la visita' : 'no lo retiró'}?${o.paid_at && Number(o.deposit_amount) > 0 ? ` La seña de ${money(o.deposit_amount)} queda cobrada.` : ''} Se cancela y queda anotado en su ficha.`} />}
                     {T.link.mode === 'visita' && ['pendiente_sena', 'confirmado'].includes(o.status) && quoteLink(bakery, o) && <a className="btn secondary small" href={quoteLink(bakery, o)} target="_blank" rel="noreferrer">Mandar presupuesto</a>}
                     {o.status === 'vencido' && <Action id={o.id} status="confirmado" label="Confirmar igual" back={self} />}
                     {['confirmado', 'entregado'].includes(o.status) && due > 0 && (

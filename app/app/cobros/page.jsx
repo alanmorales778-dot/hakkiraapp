@@ -39,7 +39,7 @@ export default async function Cobros({ searchParams }) {
 
   const cols = 'id,customer_name,customer_phone,product_name,quantity,total,deposit_amount,date,slot,status,fulfillment,address,paid_at,balance_paid_at,mp_payment_id,created_at,expires_at,public_token';
   const [{ data: deposits }, { data: balances }, { data: expired }, { data: pending }] = await Promise.all([
-    supabase.from('orders').select(cols).eq('bakery_id', bakery.id).gte('paid_at', start).lt('paid_at', end).gt('deposit_amount', 0),
+    supabase.from('orders').select(cols).eq('bakery_id', bakery.id).gte('paid_at', start).lt('paid_at', end).gt('deposit_amount', 0).is('deposit_refunded_at', null),
     supabase.from('orders').select(cols).eq('bakery_id', bakery.id).gte('balance_paid_at', start).lt('balance_paid_at', end),
     supabase.from('orders').select(cols).eq('bakery_id', bakery.id).eq('status', 'vencido').gte('expires_at', start).lt('expires_at', end),
     supabase.from('orders').select(cols).eq('bakery_id', bakery.id).in('status', ['confirmado', 'entregado']).is('balance_paid_at', null).order('date').limit(500),
@@ -50,7 +50,7 @@ export default async function Cobros({ searchParams }) {
   const prevB = monthBounds(prevYm);
   const cut = isCurrent ? new Date(new Date(prevB.start).getTime() + (Date.now() - new Date(start).getTime())).toISOString() : prevB.end;
   const [{ data: pDep }, { data: pBal }] = await Promise.all([
-    supabase.from('orders').select('paid_at,deposit_amount').eq('bakery_id', bakery.id).gte('paid_at', prevB.start).lt('paid_at', prevB.end).gt('deposit_amount', 0),
+    supabase.from('orders').select('paid_at,deposit_amount').eq('bakery_id', bakery.id).gte('paid_at', prevB.start).lt('paid_at', prevB.end).gt('deposit_amount', 0).is('deposit_refunded_at', null),
     supabase.from('orders').select('paid_at,balance_paid_at,total,deposit_amount').eq('bakery_id', bakery.id).gte('balance_paid_at', prevB.start).lt('balance_paid_at', prevB.end),
   ]);
   const prevAt = (limit) => sum((pDep || []).filter((o) => o.paid_at < limit), (o) => Number(o.deposit_amount))
@@ -71,8 +71,9 @@ export default async function Cobros({ searchParams }) {
   const avgWait = waits.length ? sum(waits, (h) => h) / waits.length : null;
 
   const open = (pending || []).map((o) => ({ ...o, due: balanceDue(o) })).filter((o) => o.due > 0);
-  const overdue = open.filter((o) => o.date < today);
-  const upcoming = open.filter((o) => o.date >= today);
+  // Lo ya entregado sin saldo cobrado es deuda aunque sea de hoy (no «próxima entrega»).
+  const overdue = open.filter((o) => o.date < today || o.status === 'entregado');
+  const upcoming = open.filter((o) => o.date >= today && o.status !== 'entregado');
 
   return (
     <>

@@ -48,14 +48,15 @@ export function QtyPicker({ productId, qty }) {
 }
 
 // Entrega: con «envío» la dirección pasa a ser obligatoria (se valida antes de mandar).
-export function FulfillmentFields({ retiroLabel, envioLabel, deliveryEnabled, noPickupAddress, preferEnvio = false, label = 'Entrega' }) {
-  const [mode, setMode] = useState(preferEnvio && deliveryEnabled ? 'envio' : 'retiro');
+// noRetiro: el negocio solo va a domicilio (oficios sin taller cargado): no se ofrece «En el taller».
+export function FulfillmentFields({ retiroLabel, envioLabel, deliveryEnabled, noPickupAddress, preferEnvio = false, noRetiro = false, label = 'Entrega' }) {
+  const [mode, setMode] = useState((preferEnvio || noRetiro) && deliveryEnabled ? 'envio' : 'retiro');
   return (
     <>
       <div className="field">
         <label htmlFor="fulfillment">{label}</label>
         <select id="fulfillment" name="fulfillment" value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="retiro">{retiroLabel}</option>
+          {!(noRetiro && deliveryEnabled) && <option value="retiro">{retiroLabel}</option>}
           {deliveryEnabled && <option value="envio">{envioLabel}</option>}
         </select>
         {mode === 'retiro' && noPickupAddress && <div className="hint">El negocio te confirma la dirección de retiro por WhatsApp.</div>}

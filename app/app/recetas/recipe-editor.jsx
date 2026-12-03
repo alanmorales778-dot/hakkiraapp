@@ -1,5 +1,6 @@
 import { RECIPE_UNITS, normUnit } from '@/lib/costs';
 import { money, normName, num } from '@/lib/format';
+import { rubroHelp } from '@/lib/rubros';
 
 // Formulario de receta completa: rinde, ingredientes (editables en el lugar) y pasos.
 // Sirve para editar una receta guardada y para corregir lo que se leyó de una foto antes de guardarlo.
@@ -27,7 +28,7 @@ export default function RecipeEditor({ action, hidden = {}, items = [], recipeYi
       <div className="field" style={{ maxWidth: 340 }}>
         <label>Rinde: ¿cuántas unidades da esta receta?</label>
         <input name="recipe_yield" inputMode="decimal" defaultValue={num(y, 3).replace(/\./g, '')} disabled={disabled} />
-        <div className="hint">Ej.: si con esta receta salen 24 alfajores, poné 24. El costo se divide por este número.</div>
+        <div className="hint">{rubroHelp(T?.key || 'cocina').yieldHint}</div>
       </div>
 
       <datalist id={listId}>{ingredients.map((i) => <option key={i.id || i.name} value={i.name} />)}</datalist>
@@ -58,7 +59,7 @@ export default function RecipeEditor({ action, hidden = {}, items = [], recipeYi
           </tbody>
         </table>
       </div>
-      <p className="muted" style={{ fontSize: 13 }}>Para quitar un {T.insumo.toLowerCase()}, borrá su nombre. ¿Necesitás más filas? Guardá y van a aparecer otras vacías. Podés usar otra receta como ingrediente (por ejemplo «Relleno de dulce de leche»): escribí el nombre del producto y la cantidad en las unidades de su rinde.</p>
+      <p className="muted" style={{ fontSize: 13 }}>Para quitar un {T.insumo.toLowerCase()}, borrá su nombre. ¿Necesitás más filas? Guardá y van a aparecer otras vacías. Podés usar otra receta como ingrediente (por ejemplo {rubroHelp(T?.key || 'cocina').subRecipe}): escribí el nombre del producto y la cantidad en las unidades de su rinde.</p>
 
       {items.length > 0 && (
         <div className="row" style={{ gap: 20, margin: '6px 0 14px' }}>

@@ -1,4 +1,4 @@
-import { rubroOf } from '@/lib/rubros';
+import { rubroOf, rubroHelp } from '@/lib/rubros';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireBakery } from '@/lib/session';
@@ -135,11 +135,9 @@ export default async function Receta({ params, searchParams }) {
       <div className="card">
         <h2>Duración, opciones y suscripción</h2>
         <p className="muted">
-          Opciones que tu cliente elige al pedir, una por línea. Formato: <code>Grupo: opción | opción +precio extra</code>. Con <code>*</code> después del nombre es obligatoria. Con <code>x1.5</code> al final, esa opción lleva 1,5 veces la receta: así el costo y la lista de compras salen bien.
+          Opciones que tu cliente elige al pedir, una por línea. Formato: <code>Grupo: opción | opción +precio extra</code>. Con <code>*</code> después del nombre es obligatoria. Con <code>x1.5</code> al final, esa opción lleva 1,5 veces lo que gasta: así el costo y la lista de compras salen bien.
         </p>
-        <pre style={{ background: '#f6f1ec', padding: 10, borderRadius: 8, fontSize: 13, whiteSpace: 'pre-wrap' }}>{`Tamaño*: 15 cm (10 porciones) | 20 cm (20 porciones) +6000 x1.5 | 25 cm (30 porciones) +12000 x2
-Relleno*: Dulce de leche | Mousse de chocolate +2000 | Frutos rojos +3500
-Cobertura: Ganache | Merengue italiano +1500 | Fondant +5000`}</pre>
+        <pre style={{ background: '#f6f1ec', padding: 10, borderRadius: 8, fontSize: 13, whiteSpace: 'pre-wrap' }}>{rubroHelp(T.key).options}</pre>
         <form action={saveProductSettings}>
           <input type="hidden" name="id" value={product.id} />
           <div className="field"><textarea name="options" rows={5} defaultValue={formatOptionsText(product.options)} /></div>

@@ -96,8 +96,14 @@ export default async function PedidoEstado({ params, searchParams }) {
       <div className="card" style={{ marginTop: 20 }}>
         {sp.error && <div className="alert bad">{sp.error}</div>}
         {sp.ok && <div className="alert ok">{sp.ok}</div>}
-        {order.status === 'confirmado' || order.status === 'entregado' ? (
+        {order.status === 'entregado' ? (
+          <div className="alert ok"><strong>{T.link.mode === 'turno' ? '¡Gracias por venir!' : T.link.mode === 'visita' ? '¡Trabajo terminado!' : `¡${T.orderCap} entregad${T.order === 'reserva' ? 'a' : 'o'}!`}</strong> Gracias, {order.customer_name.split(' ')[0]}.{order.balance_paid_at && ' Está todo pago.'}</div>
+        ) : order.status === 'confirmado' ? (
           <div className="alert ok"><strong>¡{T.orderCap} confirmado{T.order === 'reserva' ? 'a' : ''}!</strong> Gracias, {order.customer_name.split(' ')[0]}.{order.balance_paid_at && ' Está todo pago.'}</div>
+        ) : order.status === 'pendiente_sena' && order.receipt_path ? (
+          <div className="alert warn">
+            <strong>Recibimos tu comprobante.</strong> Tu lugar quedó guardado: {bakery.name} confirma la seña apenas vea la transferencia en su cuenta.
+          </div>
         ) : order.status === 'pendiente_sena' ? (
           <div className="alert warn">
             <strong>Falta pagar la seña.</strong>
@@ -121,7 +127,7 @@ export default async function PedidoEstado({ params, searchParams }) {
           {Number(order.delivery_fee) > 0 && <>Envío: {money(order.delivery_fee)}<br /></>}
           Total: {money(order.total)}<br />
           {order.status === 'pendiente_sena' && Number(order.deposit_amount) > 0 ? (
-            <>Seña para reservar: <strong>{money(order.deposit_amount)}</strong> · Resto al {order.fulfillment === 'envio' ? 'recibir' : 'retirar'}: {money(Number(order.total) - Number(order.deposit_amount))}</>
+            <>Seña para reservar: <strong>{money(order.deposit_amount)}</strong> · Resto {order.fulfillment === 'envio' ? 'al recibir' : T.link.mode === 'turno' ? 'el día del turno' : T.link.mode === 'visita' ? 'el día del trabajo' : 'al retirar'}: {money(Number(order.total) - Number(order.deposit_amount))}</>
           ) : (
             <>{Number(order.deposit_amount) > 0 && <>Seña: {money(order.deposit_amount)}{order.paid_at ? ' (pagada)' : ''} · </>}{due > 0 ? <>Saldo a pagar: {money(due)}</> : 'Todo pago'}</>
           )}
@@ -139,10 +145,10 @@ export default async function PedidoEstado({ params, searchParams }) {
               <CopyLink value={bakery.transfer_alias} label="Copiar alias" />
               <CopyLink value={String(Math.round(Number(order.deposit_amount)))} label="Copiar monto" />
             </div>
-            {order.receipt_path && !order.receipt_check?.ok ? (
-              <p className="muted" style={{ margin: 0 }}>Recibimos tu comprobante. {bakery.name} lo revisa y te confirma. ¿Te equivocaste de archivo? Subilo de nuevo:</p>
+            {order.receipt_path ? (
+              <p className="muted" style={{ margin: 0 }}>Recibimos tu comprobante: tu lugar quedó guardado. {bakery.name} lo confirma apenas vea la transferencia en su cuenta. ¿Te equivocaste de archivo? Subilo de nuevo:</p>
             ) : (
-              <p className="muted" style={{ margin: '0 0 6px' }}>Después subí acá la captura o el PDF del comprobante: lo verificamos al instante.</p>
+              <p className="muted" style={{ margin: '0 0 6px' }}>Después subí acá la captura o el PDF del comprobante: así te guardamos el lugar hasta que {bakery.name} confirme la transferencia.</p>
             )}
             <form action={uploadReceipt}>
               {hidden}

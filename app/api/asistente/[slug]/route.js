@@ -98,7 +98,8 @@ export async function POST(req, { params }) {
       const name = clean(body.contact.name, 80) || null;
       const phone = clean(body.contact.phone, 40).replace(/[^\d+\s()-]/g, '') || null;
       if (!phone) return json({ error: 'phone' }, 400);
-      await admin.from('assistant_conversations').update({ customer_name: name, customer_phone: phone, unread_owner: true }).eq('id', conv.id);
+      // Si dejó su WhatsApp es porque espera que le escriban: la charla pasa a «Te necesita».
+      await admin.from('assistant_conversations').update({ customer_name: name, customer_phone: phone, unread_owner: true, ...(conv.status !== 'resuelta' ? { status: 'necesita' } : {}) }).eq('id', conv.id);
       await saveMemory(admin, bakery, { ...conv, customer_phone: phone }, null, [], name).catch(() => {});
       if (conv.channel === 'catalogo') {
         await notify(admin, bakery, { kind: 'asistente', title: `${name || 'Un cliente'} dejó su WhatsApp en el chat`, body: `Escribile al ${phone}.`, url: `/app/asistente/${conv.id}` });

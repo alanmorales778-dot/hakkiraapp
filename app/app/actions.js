@@ -349,7 +349,18 @@ export async function changeOrderStatus(fd) {
   if (!['confirmado', 'entregado', 'cancelado'].includes(status)) back('/app/pedidos');
   let err = null;
   try {
-    await setOrderStatus(createAdmin(), bakery, str(fd, 'id'), status);
+    const admin = createAdmin();
+    const prev = await setOrderStatus(admin, bakery, str(fd, 'id'), status);
+    if (status === 'cancelado' && prev) {
+      // Qué pasó con la seña y por qué se canceló: así Cobros no cuenta señas devueltas y la ficha del cliente muestra si no vino.
+      const patch = {};
+      if (fd.get('refunded') === '1' && prev.paid_at) patch.deposit_refunded_at = new Date().toISOString();
+      if (fd.get('no_show') === '1') {
+        patch.no_show = true;
+        patch.notes = `${prev.notes ? prev.notes + ' | ' : ''}No ${rubroOf(bakery).link.mode === 'turno' ? 'vino' : rubroOf(bakery).link.mode === 'visita' ? 'estaba' : 'lo retiró'}${prev.paid_at && Number(prev.deposit_amount) > 0 ? ' (la seña queda)' : ''}`.slice(0, 500);
+      }
+      if (Object.keys(patch).length) await admin.from('orders').update(patch).eq('id', prev.id).eq('bakery_id', bakery.id);
+    }
   } catch (e) {
     err = e.message;
   }
@@ -388,6 +399,7 @@ export async function createManualOrder(fd) {
       dedication: str(fd, 'dedication'),
       allergies: str(fd, 'allergies'),
       channel: 'manual',
+      selectedOptions: Object.fromEntries((product.options || []).map((_, gi) => [gi, str(fd, `opt_${gi}`)])),
       deposit_paid: fd.get('deposit_paid') === 'on',
       force: fd.get('force') === 'on',
     });
@@ -515,7 +527,7 @@ export async function saveIngredient(fd) {
     const unit = str(fd, 'unit');
     if (!name) back(path, { error: 'Poné el nombre.' });
     if (!qty || qty <= 0) back(path, { error: 'Poné cuánto trae la presentación que comprás (por ejemplo 1000 si es un paquete de 1 kg en gramos).' });
-    if (!normUnit(unit)) back(path, { error: 'Elegí la unidad (g, kg, ml, l o u).' });
+    if (!normUnit(unit)) back(path, { error: 'Elegí la unidad (g, kg, ml, l, u, m o cm).' });
     const { data: same } = await admin.from('ingredients').select('id').eq('bakery_id', bakery.id).ilike('name', likeExact(name)).neq('id', id || '00000000-0000-0000-0000-000000000000').limit(1).maybeSingle();
     if (same && same.id !== id) back(path, { error: `Ya tenés uno llamado «${name}».` });
     const waste = parseNum(str(fd, 'waste_percent'));
@@ -691,7 +703,11 @@ export async function saveProductSettings(fd) {
     .update(patch)
     .eq('id', id)
     .eq('bakery_id', bakery.id);
-  back(`/app/productos/${id}`, error ? { error: error.message } : { ok: `Guardado: ${options.length} grupos de opciones.` });
+  const parts = [];
+  if (patch.duration_minutes !== undefined) parts.push(patch.duration_minutes ? `dura ${patch.duration_minutes} min` : 'sin duración fija');
+  parts.push(options.length ? `${options.length} ${options.length === 1 ? 'grupo' : 'grupos'} de opciones` : 'sin opciones');
+  if (patch.allow_subscription) parts.push('con suscripción');
+  back(`/app/productos/${id}`, error ? { error: error.message } : { ok: `Guardado: ${parts.join(', ')}.` });
 }
 
 // ---------- Saldo ----------
@@ -767,6 +783,12 @@ export async function updateOrder(fd) {
   };
   // El link de Mercado Pago del saldo tenía el importe viejo: se arma de nuevo cuando haga falta.
   if (total !== Number(o.total)) patch.balance_payment_url = null;
+  // Si el negocio reprograma un pedido que espera la seña, el plazo para pagar vuelve a empezar:
+  // si no, se vence solo con el plazo viejo y el lugar se libera sin que nadie lo note.
+  if (o.status === 'pendiente_sena' && o.expires_at && !o.payment_url && date !== o.date) {
+    const hours = Number(bakery.manual_hold_hours) > 0 ? Number(bakery.manual_hold_hours) : 24;
+    patch.expires_at = new Date(Date.now() + hours * 3600000).toISOString();
+  }
   if (phone && phone !== (o.customer_phone || '')) {
     const customerId = await upsertCustomer(admin, bakery.id, { name: customerName, phone });
     if (customerId) patch.customer_id = customerId;

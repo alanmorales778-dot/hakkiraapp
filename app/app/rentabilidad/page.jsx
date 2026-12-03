@@ -71,20 +71,26 @@ export default async function Rentabilidad({ searchParams }) {
   const rows = new Map();
   for (const o of orders) {
     const k = o.product_id || o.product_name;
-    if (!rows.has(k)) rows.set(k, { id: o.product_id, name: o.product_name, units: 0, revenue: 0, cost: 0, costKnown: true });
+    if (!rows.has(k)) rows.set(k, { id: o.product_id, name: o.product_name, units: 0, revenue: 0, cost: 0, knownRevenue: 0, unknownUnits: 0 });
     const r = rows.get(k);
     r.units += o.quantity;
-    r.revenue += Number(o.total) - Number(o.delivery_fee || 0); // el envío no es venta del producto
+    const rev = Number(o.total) - Number(o.delivery_fee || 0); // el envío no es venta del producto
+    r.revenue += rev;
+    // Un pedido sin costo (por ejemplo un trabajo sin materiales cargados) no borra la ganancia de los demás:
+    // se calcula con los que sí tienen costo y se avisa cuántos faltan.
     const c = costOf(o);
-    if (c === null) r.costKnown = false;
-    else r.cost += c;
+    if (c === null) r.unknownUnits += o.quantity;
+    else { r.cost += c; r.knownRevenue += rev; }
   }
-  const list = [...rows.values()].map((r) => ({ ...r, profit: r.costKnown ? r.revenue - r.cost : null, margin: r.costKnown && r.revenue ? Math.round(((r.revenue - r.cost) / r.revenue) * 1000) / 10 : null }));
+  const list = [...rows.values()].map((r) => {
+    const costKnown = r.knownRevenue > 0 || r.unknownUnits === 0;
+    return { ...r, costKnown, partial: costKnown && r.unknownUnits > 0, profit: costKnown ? r.knownRevenue - r.cost : null, margin: costKnown && r.knownRevenue ? Math.round(((r.knownRevenue - r.cost) / r.knownRevenue) * 1000) / 10 : null };
+  });
   list.sort((a, b) => (b.profit ?? -Infinity) - (a.profit ?? -Infinity));
   const revenue = list.reduce((s, r) => s + r.revenue, 0);
   const known = list.filter((r) => r.costKnown);
   const profit = known.reduce((s, r) => s + r.profit, 0);
-  const knownRevenue = known.reduce((s, r) => s + r.revenue, 0);
+  const knownRevenue = known.reduce((s, r) => s + r.knownRevenue, 0);
   const target = Number(bakery.margin_percent);
 
   // Serie de 6 meses (ventas y ganancia) para el gráfico y la comparación.
@@ -215,7 +221,7 @@ export default async function Rentabilidad({ searchParams }) {
                   <td>{r.units}</td>
                   <td>{money(r.revenue)}</td>
                   <td>{r.costKnown ? money(r.cost) : r.id ? <Link href={`/app/productos/${r.id}`}><small>{reasonById.get(r.id) === 'Sin receta cargada' || !reasonById.has(r.id) ? `sin ${T.receta.toLowerCase()}` : 'ficha incompleta'}</small></Link> : <small className="muted">producto borrado</small>}</td>
-                  <td>{r.profit !== null ? money(r.profit) : '—'}</td>
+                  <td>{r.profit !== null ? <>{money(r.profit)}{r.partial && <><br /><small className="muted">sin contar {r.unknownUnits} sin costo</small></>}</> : '—'}</td>
                   <td>{r.margin !== null ? <span className={`badge ${r.margin < target ? 'bad' : 'ok'}`}>{pct(r.margin)}</span> : '—'}</td>
                 </tr>
               ))}
