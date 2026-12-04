@@ -10,6 +10,7 @@ const ICONS = {
   pagado: { cls: 'k-pagado', d: 'M20 6 9 17l-5-5' },
   vencido: { cls: 'k-vencido', d: 'M12 7v5l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z' },
   resumen: { cls: 'k-resumen', d: 'M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+  radar: { cls: 'k-resumen', d: 'M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 12 19 5M5.6 18.4a9 9 0 1 1 12.8 0M8.5 15.5a5 5 0 1 1 7 0' },
   sistema: { cls: 'k-sistema', d: 'M12 8v4M12 16h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z' },
 };
 

@@ -9,6 +9,7 @@ const KINDS = [
   ['pagado', 'Seña cobrada', 'Cuando Mercado Pago confirma un pago.'],
   ['vencido', 'Seña vencida', 'Cuando alguien no pagó a tiempo y se liberó el lugar.'],
   ['resumen', 'Resumen de la mañana', 'A las 8: lo que tenés hoy, mañana y quién te debe.'],
+  ['radar', 'Radar de oportunidades', 'Cuando el radar encuentra qué vender o dónde comprar más barato (una vez por semana).'],
 ];
 
 export default function PushSettings({ vapidKey, prefs, devices, labels }) {

@@ -53,7 +53,7 @@ export async function sendTestPush() {
 export async function savePushPrefs(fd) {
   const { bakery } = await requireBakery();
   const admin = createAdmin();
-  const prefs = Object.fromEntries(['nuevo', 'pagado', 'vencido', 'resumen'].map((k) => [k, fd.get(k) === 'on']));
+  const prefs = Object.fromEntries(['nuevo', 'pagado', 'vencido', 'resumen', 'radar'].map((k) => [k, fd.get(k) === 'on']));
   await admin.from('bakeries').update({ push_prefs: prefs }).eq('id', bakery.id);
   revalidatePath('/app', 'layout');
   return { ok: true };

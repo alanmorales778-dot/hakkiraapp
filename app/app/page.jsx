@@ -60,7 +60,7 @@ export default async function Agenda({ searchParams }) {
   }
 
   // Contrató solo agentes de IA (sin la Base): su inicio es el agente.
-  if (access.agentsOnly) redirect(access.marketing ? '/app/marketing' : '/app/asistente');
+  if (access.agentsOnly) redirect(access.marketing ? '/app/marketing' : access.assistant ? '/app/asistente' : '/app/asistente/radar');
 
   const T = rubroOf(bakery);
   const today = todayAR();

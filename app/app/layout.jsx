@@ -45,7 +45,7 @@ export default async function AppLayout({ children }) {
     isPilot = !!pp && pp.status !== 'abandonado';
   } catch {}
   const showFeedback = isPilot || bakery.is_test;
-  const terms = { items: T.items, insumos: T.insumos, workMode: T.workMode, orders: T.orders, order: T.order, prodTitle: T.prodTitle, recurring: access.recurring, agentsOnly: access.agentsOnly, marketing: access.marketing, assistant: access.assistant || access.whatsapp, recetas: T.key === 'cocina' ? 'Recetas' : 'Fichas de costo' };
+  const terms = { items: T.items, insumos: T.insumos, workMode: T.workMode, orders: T.orders, order: T.order, prodTitle: T.prodTitle, recurring: access.recurring, agentsOnly: access.agentsOnly, marketing: access.marketing, assistant: access.assistant || access.whatsapp, radar: access.radar, recetas: T.key === 'cocina' ? 'Recetas' : 'Fichas de costo' };
 
   return (
     <>

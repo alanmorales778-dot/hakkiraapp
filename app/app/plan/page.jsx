@@ -38,7 +38,7 @@ export default async function Plan({ searchParams }) {
         {access.trial && <p>Estás en la <strong>prueba gratis</strong> con todos los módulos hasta el {dateTimeLabel(access.trialEnds)}.</p>}
         {access.active && (
           <p>
-            Suscripción <span className="badge ok">activa</span>: {[sub.has_base !== false && 'Base', sub.has_base !== false && sub.has_costs && 'Costos y producción', sub.has_base !== false && sub.has_recurring && 'Pedidos recurrentes', sub.has_base !== false && sub.has_whatsapp && 'Bot de WhatsApp', sub.has_marketing && 'Marketing IA', sub.has_assistant && 'Asistente IA'].filter(Boolean).join(' + ')} · {sub.billing_period === 'anual' ? `${money(sub.amount)} por año` : `${money(sub.amount)} por mes`}.
+            Suscripción <span className="badge ok">activa</span>: {[sub.has_base !== false && 'Base', sub.has_base !== false && sub.has_costs && 'Costos y producción', sub.has_base !== false && sub.has_recurring && 'Pedidos recurrentes', sub.has_base !== false && sub.has_whatsapp && 'Bot de WhatsApp', sub.has_marketing && 'Marketing IA', sub.has_assistant && 'Asistente IA', sub.has_radar && 'Radar de oportunidades'].filter(Boolean).join(' + ')} · {sub.billing_period === 'anual' ? `${money(sub.amount)} por año` : `${money(sub.amount)} por mes`}.
             Para cambiar o cancelar, gestionala desde tu cuenta de Mercado Pago (Suscripciones).
           </p>
         )}
@@ -51,7 +51,7 @@ export default async function Plan({ searchParams }) {
           <form action={subscribe}>
             <div className="stack">
               <label className="inline-label"><input type="radio" name="pack" value="completo" defaultChecked={!access.agentsOnly} /> <strong>HakkiraApp para tu negocio</strong>: la Base y los módulos que elijas abajo.</label>
-              <label className="inline-label"><input type="radio" name="pack" value="agentes" defaultChecked={access.agentsOnly} /> <strong>Solo agentes de IA</strong>: Marketing IA y/o Asistente IA, sin agenda ni pedidos online ({money(PRICES.marketing)}/mes cada uno).</label>
+              <label className="inline-label"><input type="radio" name="pack" value="agentes" defaultChecked={access.agentsOnly} /> <strong>Solo agentes de IA</strong>: Marketing IA, Asistente IA y/o Radar de oportunidades, sin agenda ni pedidos online.</label>
             </div>
             <h3 style={{ marginTop: 16 }}>Módulos de la Base (si elegiste HakkiraApp para tu negocio)</h3>
             <div className="stack">
@@ -64,6 +64,7 @@ export default async function Plan({ searchParams }) {
             <div className="stack">
               <label className="inline-label"><input type="checkbox" name="marketing" defaultChecked={access.marketingOnly} /> Marketing IA: publicaciones, guiones de reels, kits de venta por producto y aprobación antes de publicar — +{money(PRICES.marketing)}/mes</label>
               <label className="inline-label"><input type="checkbox" name="asistente" defaultChecked={access.assistantOnly} /> Asistente IA: chat en tu catálogo que atiende a tus clientes las 24 h con tus productos, precios y lugares reales ({ASSISTANT_LIMITS.conversations} conversaciones por mes) — +{money(PRICES.asistente)}/mes</label>
+              <label className="inline-label"><input type="checkbox" name="radar" defaultChecked={access.radar && !access.base} /> Radar de oportunidades: investiga el mercado y las redes cada semana y te dice qué vender y dónde comprar más barato, con una charla para preguntarle — +{money(PRICES.radar)}/mes</label>
             </div>
             <div className="field" style={{ marginTop: 12 }}>
               <label>¿Cómo querés pagar?</label>

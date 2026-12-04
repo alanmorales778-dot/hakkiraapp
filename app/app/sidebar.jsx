@@ -21,6 +21,7 @@ const I = {
   plan: 'M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4M18 12a2 2 0 0 0 0 4h4v-4z',
   marketing: 'M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
   vender: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
+  radar: 'M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 12 19 5M5.6 18.4a9 9 0 1 1 12.8 0M8.5 15.5a5 5 0 1 1 7 0',
   asistente: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
 };
 
@@ -31,9 +32,10 @@ const MKT_LINKS = [
   ['/app/marketing/vender', 'Vendé un producto', 'vender', ['/app/marketing/kit']],
 ];
 const ASST_LINK = ['/app/asistente', 'Asistente IA', 'asistente'];
+const RADAR_LINK = ['/app/asistente/radar', 'Radar de oportunidades', 'radar'];
 // Con la Base se ven los dos agentes (si no están contratados, muestran cómo activarlos).
 // Solo agentes (sin la Base): solo los que contrató.
-const AGENTS = (t) => ['Agentes IA', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : [])] : [...MKT_LINKS, ASST_LINK]];
+const AGENTS = (t) => ['Agentes IA', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : []), ...(t.radar ? [RADAR_LINK] : [])] : [...MKT_LINKS, ASST_LINK, RADAR_LINK]];
 
 const groups = (t) => (t.agentsOnly ? [
   AGENTS(t),
@@ -70,6 +72,7 @@ const KEYS = { a: '/app', p: '/app/pedidos', n: '/app/pedidos?nuevo=1#nuevo', c:
 function isOn(path, href, also = []) {
   if (href === '/app') return path === '/app';
   if (href === '/app/marketing') return path === href || also.some((h) => path.startsWith(h));
+  if (href === '/app/asistente') return path.startsWith(href) && !path.startsWith('/app/asistente/radar');
   return [href, ...also].some((h) => path.startsWith(h));
 }
 
@@ -126,7 +129,9 @@ export function BottomNav({ terms, catalogUrl, signOutAction }) {
     ['/app/marketing', 'Marketing', 'marketing', (p) => isOn(p, '/app/marketing', ['/app/marketing/crear', '/app/marketing/pieza', '/app/marketing/marca', '/app/marketing/redes'])],
     ['/app/marketing/vender', 'Vender', 'vender', (p) => p.startsWith('/app/marketing/vender') || p.startsWith('/app/marketing/kit')],
   ];
-  const asstTab = ['/app/asistente', 'Asistente', 'asistente', (p) => p.startsWith('/app/asistente')];
+  const asstTab = terms.assistant
+    ? ['/app/asistente', 'Asistente', 'asistente', (p) => p.startsWith('/app/asistente') && !p.startsWith('/app/asistente/radar')]
+    : ['/app/asistente/radar', 'Radar', 'radar', (p) => p.startsWith('/app/asistente/radar')];
   const agentTabs = terms.marketing ? (terms.assistant ? [mktTabs[0], asstTab] : mktTabs) : [asstTab, ['/app/configuracion', 'Ajustes', 'ajustes', (p) => p.startsWith('/app/configuracion')]];
   const main = mo ? [
     ...agentTabs,

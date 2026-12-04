@@ -38,6 +38,7 @@ export default async function Asistente({ searchParams }) {
       <>
         <div className="page-head"><div><h1>Asistente IA</h1><p>Atiende tu catálogo cuando vos no podés.</p></div></div>
         <Flash sp={sp} />
+        {access.radar && <div className="alert info">Tenés el <Link href="/app/asistente/radar">Radar de oportunidades</Link>: te dice qué vender y dónde comprar más barato.</div>}
         <AssistantLocked />
       </>
     );
@@ -80,6 +81,7 @@ export default async function Asistente({ searchParams }) {
         </div>
         <div className="row" style={{ gap: 8 }}>
           <a className="btn secondary" href={`/c/${bakery.slug}`} target="_blank" rel="noreferrer">Verlo en mi catálogo ↗</a>
+          {access.radar && <Link className="btn secondary" href="/app/asistente/radar">Radar de oportunidades</Link>}
           <Link className="btn" href="/app/asistente/entrenar">Entrenar y probar</Link>
         </div>
       </div>
