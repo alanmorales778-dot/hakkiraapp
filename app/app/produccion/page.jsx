@@ -155,7 +155,7 @@ export default async function Produccion({ searchParams }) {
             loadError={shoppingError && shoppingMode === 'db' ? shoppingError.message : null}
             bakeryId={bakery.id}
             suggestions={list ? list.rows : null}
-            suggestionsLocked={!access.costs}
+            suggestionsLocked={!access.costs && access.show.costs}
             labels={{ insumo: T.insumo, insumos: T.insumos, shopCats: T.shopCats, shopEx: T.shopEx, orders: T.orders.toLowerCase() }}
           />
           {list && orders.length > 0 && list.rows.length === 0 && (

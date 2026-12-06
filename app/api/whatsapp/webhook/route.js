@@ -4,6 +4,7 @@ import { verifyMetaSignature, verifySharedSignature, sharedLine, waSendLine, waT
 import { handleIncoming } from '@/lib/bot';
 import { WHO_ARE_YOU } from '@/lib/wa-assistant';
 import { moduleAccess } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { safeEqual } from '@/lib/crypto';
 import { reportError } from '@/lib/alerts';
 
@@ -76,7 +77,7 @@ async function handleWebhook(admin, raw, signature, body) {
             }
           }
           const { data: sub } = await admin.from('subscriptions').select('*').eq('bakery_id', bakery.id).maybeSingle();
-          const access = moduleAccess(sub, bakery);
+          const access = moduleAccess(sub, bakery, await getCatalog());
           if (!access.whatsapp) {
             if (isShared) await waSendLine(shared, waText(msg.from, `Por ahora ${bakery.name} no atiende por este WhatsApp. Escribile por su número de siempre 🙌`));
             continue;

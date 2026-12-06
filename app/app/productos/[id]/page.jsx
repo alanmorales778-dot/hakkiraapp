@@ -40,7 +40,7 @@ export default async function Receta({ params, searchParams }) {
       <Link href="/app/productos">← {T.items}</Link>
       <h1 style={{ marginTop: 12 }}>{product.name}</h1>
       <Flash sp={sp} />
-      {!access.costs && <Locked title="Módulo de Costos">Cargá qué lleva cada {T.item} y calculá su costo real.</Locked>}
+      {!access.costs && <Locked show={access.show.costs} title="Módulo de Costos">Cargá qué lleva cada {T.item} y calculá su costo real.</Locked>}
 
       <div className="grid grid-3">
         <div className="card"><small className="muted">Precio de venta</small><div className="price">{money(product.price)}</div></div>

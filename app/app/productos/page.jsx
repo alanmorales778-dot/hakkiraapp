@@ -36,7 +36,7 @@ export default async function Productos({ searchParams }) {
         </div>
       </div>
       <p className="muted">{fromDrive ? 'Tus productos, precios y stock vienen de tu planilla de Google Drive.' : <>Tocá «Editar» en cada uno para cambiar precio, foto, {T.receta.toLowerCase()} u opciones.</>} Margen objetivo: {pct(bakery.margin_percent, 0)} · indirectos {pct(bakery.overhead_percent, 0)} (<Link href="/app/configuracion">cambiar</Link>).</p>
-      {!access.costs && <Locked title="Costos y precio mínimo">Activá el módulo de Costos para ver cuánto te cuesta cada {T.item} y si estás ganando tu margen.</Locked>}
+      {!access.costs && <Locked show={access.show.costs} title="Costos y precio mínimo">Activá el módulo de Costos para ver cuánto te cuesta cada {T.item} y si estás ganando tu margen.</Locked>}
 
       {!fromDrive && (!products || products.length === 0 || !!sp.nuevo) && (
         <details className="card fold" id="nuevo" open>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createAdmin } from '@/lib/supabase';
 import { moduleAccess } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { availableDates, reservedByProduct } from '@/lib/orders';
 import { money, dateLabel, WEEKDAYS } from '@/lib/format';
 import { placeOrder, placeSubscription } from './actions';
@@ -111,7 +112,7 @@ export default async function Catalogo({ params, searchParams }) {
   const L = t.link;
   const maps = mapsUrl(bakery.pickup_address);
   const { data: sub } = await admin.from('subscriptions').select('*').eq('bakery_id', bakery.id).maybeSingle();
-  const access = moduleAccess(sub, bakery);
+  const access = moduleAccess(sub, bakery, await getCatalog());
   const open = access.base;
   const { data: products } = await admin
     .from('products')

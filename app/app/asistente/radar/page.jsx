@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { requireBakery } from '@/lib/session';
 import { hasAI } from '@/lib/ai';
-import { Flash } from '../../ui';
+import { Flash, Unavailable } from '../../ui';
 import Submit from '../../marketing/submit';
 import { money, whenLabel, dateLabel } from '@/lib/format';
-import { PRICES } from '@/lib/modules';
+import { offersFor } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { RADAR_LIMITS, RADAR_EVERY_DAYS, SECTIONS, loadRadarSettings, zoneOf, manualRunsThisWeek, chatUsage, hasMeli } from '@/lib/radar';
 import { enableRadar, saveRadarSettings, toggleRadar, runRadarNow, radarFeedback, askRadarAction, clearRadarChat } from './actions';
 
@@ -68,9 +69,11 @@ const linkOut = (url, label = 'Ver dónde lo vio ↗') => (url ? <a href={url} t
 
 export default async function Radar({ searchParams }) {
   const sp = await searchParams;
-  const { supabase, bakery, access } = await requireBakery();
+  const { supabase, bakery, sub, access } = await requireBakery();
 
   if (!access.radar) {
+    const offer = offersFor(sub, await getCatalog()).radar;
+    if (!offer.offered) return (<><h1>Radar de oportunidades</h1><Unavailable /></>);
     return (
       <>
         <div className="page-head"><div><h1>Radar de oportunidades</h1><p>Un servicio del Asistente IA que investiga el mercado por vos.</p></div></div>
@@ -83,7 +86,7 @@ export default async function Radar({ searchParams }) {
             <li>Encuentra ofertas de la mercadería que comprás y te dice cuánto ahorrás contra lo que pagás hoy.</li>
             <li>Le podés preguntar lo que quieras: «¿qué vendo para Navidad?».</li>
           </ul>
-          <p><strong>{money(PRICES.radar)}/mes</strong>, aparte o junto con el Asistente IA. Sin comisión.</p>
+          <p><strong>{money(offer.price)}/mes</strong>, aparte o junto con el Asistente IA. Sin comisión.</p>
           <Link className="btn" href="/app/plan">Sumarlo a mi plan</Link>
         </div>
       </>

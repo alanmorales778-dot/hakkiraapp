@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { PRICES } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { RUBROS, publicRubros } from '@/lib/rubros';
 import Logo from './logo';
 import PlanBuilder from './plan-builder';
@@ -100,7 +100,11 @@ const FAQ = [
   ['¿Qué pasa cuando terminan los 14 días?', 'Elegís los módulos que te sirven y pagás por mes. Si no seguís, no se te cobra nada: la prueba no pide tarjeta.'],
 ];
 
-export default function Home() {
+// Los precios salen del panel (Admin → Módulos y precios): al guardar ahí, esta página se actualiza.
+export const revalidate = 300;
+
+export default async function Home() {
+  const catalog = await getCatalog();
   const rubros = publicRubros();
   return (
     <>
@@ -336,7 +340,7 @@ export default function Home() {
           <span className="eyebrow">Cuánto ahorrás</span>
           <h2 className="big">Hacé la cuenta con tus números.</h2>
           <p className="lead" style={{ maxWidth: 680 }}>Mové las barras y mirá cuánto tiempo y plata se te va hoy en tomar pedidos a mano y en los que se caen.</p>
-          <div style={{ marginTop: 28 }}><Ahorro price={PRICES.base} /></div>
+          <div style={{ marginTop: 28 }}><Ahorro price={catalog.base.price} /></div>
         </section>
 
         <section className="section container" style={{ paddingTop: 40 }}>
@@ -365,7 +369,7 @@ export default function Home() {
         </section>
 
         <section id="precios" className="section container" style={{ paddingBottom: 40 }}>
-          <PlanBuilder prices={PRICES} />
+          <PlanBuilder catalog={catalog} />
         </section>
 
         <section id="preguntas" className="section container" style={{ paddingTop: 40, paddingBottom: 88 }}>

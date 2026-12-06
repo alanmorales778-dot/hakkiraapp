@@ -1,9 +1,15 @@
 import Link from 'next/link';
-import { PRICES } from '@/lib/modules';
+import { offersFor } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
+import { getContext } from '@/lib/session';
 import { money } from '@/lib/format';
+import { Unavailable } from '../ui';
 
 // Lo que ve quien todavía no tiene el módulo: qué hace y cómo activarlo (solo o sumado al plan).
-export default function MarketingLocked() {
+export default async function MarketingLocked() {
+  const { sub } = await getContext();
+  const offer = offersFor(sub, await getCatalog()).marketing;
+  if (!offer.offered) return <Unavailable />;
   return (
     <div className="card">
       <h2>Tu agente de marketing</h2>
@@ -13,7 +19,7 @@ export default function MarketingLocked() {
         <li>Guiones de reels con 3 ganchos para los primeros segundos.</li>
         <li>«Vendé este producto»: speech, mensajes de WhatsApp, respuestas a objeciones y campaña de 9 días.</li>
       </ul>
-      <p className="muted">Lo podés contratar solo, sin el resto de HakkiraApp, por {money(PRICES.marketing)} por mes, o sumarlo a tu plan.</p>
+      <p className="muted">Lo podés contratar solo, sin el resto de HakkiraApp, por {money(offer.price)} por mes, o sumarlo a tu plan.</p>
       <Link className="btn" href="/app/plan">Activar Marketing IA</Link>
     </div>
   );

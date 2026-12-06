@@ -19,7 +19,7 @@ export default async function Costos({ searchParams }) {
       <>
         <div className="page-head"><div><h1>Costos y ganancias</h1></div></div>
         <NumerosTabs active="costos" />
-        <Locked title="Simulador de inflación">Con el módulo de Costos simulás subas de insumos y ves qué productos dejan de ser negocio antes de que pase.</Locked>
+        <Locked page show={access.show.costs} title="Simulador de inflación">Con el módulo de Costos simulás subas de insumos y ves qué productos dejan de ser negocio antes de que pase.</Locked>
       </>
     );
   }

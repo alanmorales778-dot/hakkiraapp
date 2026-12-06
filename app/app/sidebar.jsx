@@ -33,9 +33,10 @@ const MKT_LINKS = [
 ];
 const ASST_LINK = ['/app/asistente', 'Asistente IA', 'asistente'];
 const RADAR_LINK = ['/app/asistente/radar', 'Radar de oportunidades', 'radar'];
-// Con la Base se ven los dos agentes (si no están contratados, muestran cómo activarlos).
+// Con la Base se ven los agentes que usa o puede contratar (si no están contratados, muestran cómo activarlos).
+// t.show sale de Admin → Módulos y precios: lo que está oculto para el negocio no aparece en el menú.
 // Solo agentes (sin la Base): solo los que contrató.
-const AGENTS = (t) => ['Agentes IA', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : []), ...(t.radar ? [RADAR_LINK] : [])] : [...MKT_LINKS, ASST_LINK, RADAR_LINK]];
+const AGENTS = (t) => ['Agentes IA', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : []), ...(t.radar ? [RADAR_LINK] : [])] : [...(t.show.marketing ? MKT_LINKS : []), ...(t.show.assistant ? [ASST_LINK] : []), ...(t.show.radar ? [RADAR_LINK] : [])]];
 
 const groups = (t) => (t.agentsOnly ? [
   AGENTS(t),
@@ -56,8 +57,7 @@ const groups = (t) => (t.agentsOnly ? [
   ['Tu negocio', [
     ['/app/productos', t.items, 'productos'],
     ['/app/insumos', t.insumos, 'insumos'],
-    ['/app/recetas', t.recetas || 'Recetas', 'recetas'],
-    ['/app/rentabilidad', 'Costos y ganancias', 'rentabilidad', ['/app/costos']],
+    ...(t.show.costs ? [['/app/recetas', t.recetas || 'Recetas', 'recetas'], ['/app/rentabilidad', 'Costos y ganancias', 'rentabilidad', ['/app/costos']]] : []),
   ]],
   AGENTS(t),
   ['Cuenta', [
@@ -96,7 +96,7 @@ export default function Sidebar({ terms }) {
 
   return (
     <nav className="side no-print" aria-label="Secciones">
-      {groups(terms).map(([title, links]) => (
+      {groups(terms).filter(([, links]) => links.length).map(([title, links]) => (
         <div key={title} style={{ display: 'contents' }}>
           <div className="side-group">{title}</div>
           {links.map(([href, label, icon, also = []]) => {
@@ -186,7 +186,7 @@ export function BottomNav({ terms, catalogUrl, signOutAction }) {
             </div>
             <div className="more-links">
               {(!mo || terms.assistant) && <a href={catalogUrl} target="_blank" rel="noreferrer">Ver mi catálogo ↗</a>}
-              {!mo && <Link href="/cocina">{terms.workMode}</Link>}
+              {!mo && terms.show.costs && <Link href="/cocina">{terms.workMode}</Link>}
               <form action={signOutAction}><button type="submit">Salir</button></form>
             </div>
           </div>

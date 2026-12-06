@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { createAdmin } from '@/lib/supabase';
 import { createOrder } from '@/lib/orders';
 import { moduleAccess } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { pushStockToSheet } from '@/lib/sheets';
 import { safeEqual } from '@/lib/crypto';
 import { ensureBalanceLink } from '@/lib/balance';
@@ -25,7 +26,7 @@ async function loadContext(slug) {
   const { data: bakery } = await admin.from('bakeries').select('*').eq('slug', slug).maybeSingle();
   if (!bakery) redirect('/');
   const { data: sub } = await admin.from('subscriptions').select('*').eq('bakery_id', bakery.id).maybeSingle();
-  return { admin, bakery, access: moduleAccess(sub, bakery) };
+  return { admin, bakery, access: moduleAccess(sub, bakery, await getCatalog()) };
 }
 
 async function uploadReference(admin, bakery, file) {

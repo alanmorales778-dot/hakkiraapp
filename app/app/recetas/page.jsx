@@ -50,7 +50,7 @@ export default async function Recetas({ searchParams }) {
       <p className="muted">
         Qué lleva cada {T.item} y cuánto rinde. Con eso HakkiraApp calcula el costo por unidad con los precios de tus <Link href="/app/insumos">{T.insumos.toLowerCase()}</Link>, arma la lista de compras y te avisa si vendés por debajo de tu margen ({pct(bakery.margin_percent, 0)}).
       </p>
-      {!access.costs && <Locked title="Módulo de Costos y producción">Cargá tus recetas desde Excel, Google Drive o una foto, y sabé cuánto te cuesta cada {T.item}.</Locked>}
+      {!access.costs && <Locked page show={access.show.costs} title="Módulo de Costos y producción">Cargá tus recetas desde Excel, Google Drive o una foto, y sabé cuánto te cuesta cada {T.item}.</Locked>}
 
       {sp.vista && <ImportPreviewBlock bakery={bakery} id={sp.vista} T={T} admin={admin} />}
       {sp.borrador && <DraftBlock bakery={bakery} id={sp.borrador} T={T} admin={admin} products={products || []} ingredients={ingredients || []} />}

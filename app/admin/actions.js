@@ -2,13 +2,15 @@
 
 import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { requireAdmin, audit, accessLink, randomCode, QA_SCENARIOS, ROLES, ROLE_RANK, getAdminRole } from '@/lib/admin';
 import { createClient } from '@/lib/supabase';
 import { seedTestBusiness } from '@/lib/admin-seed';
 import { RUBROS, rubroOf } from '@/lib/rubros';
 import { slugify } from '@/lib/format';
 import { appUrl } from '@/lib/env';
+import { MODULES, paysModule } from '@/lib/modules';
+import { readCatalog, CATALOG_TAG } from '@/lib/plan-catalog';
 
 const str = (fd, k) => String(fd.get(k) ?? '').trim();
 const int = (fd, k, d) => {
@@ -85,6 +87,64 @@ export async function setPlan(fd) {
   await audit(ctx, 'cambiar_plan', id, patch);
   revalidatePath('/admin', 'layout');
   back(from(fd), { ok: 'Plan actualizado.' });
+}
+
+// ---------- Módulos y precios ----------
+// Precio en pesos enteros: «15000», «15.000» o «$ 15.000». Cualquier otra cosa es un error (nunca se adivina).
+function parsePrice(raw) {
+  const s = String(raw || '').replace(/[$\s]/g, '');
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(s)) return null;
+  const n = Number(s.replace(/\./g, ''));
+  return n >= 100 && n <= 10000000 ? n : null;
+}
+
+export async function savePricing(fd) {
+  const path = '/admin/modulos';
+  const ctx = await guard('pricing', fd);
+  let before = null;
+  try { before = await readCatalog(); } catch (e) { back(path, { error: `No se pudieron leer los precios: ${e.message}` }); }
+  const changes = {};
+  const rows = [];
+  for (const m of MODULES) {
+    const price = parsePrice(fd.get(`price_${m.key}`));
+    if (!price) back(path, { error: `Revisá el precio de ${m.label}: tiene que ser un número entero desde 100 (ej: 15.000).` });
+    const visible = m.key === 'base' || fd.get(`visible_${m.key}`) === 'on';
+    if (price === before[m.key].price && visible === before[m.key].visible) continue;
+    changes[m.key] = { antes: before[m.key], ahora: { price, visible } };
+    rows.push({ key: m.key, price, visible, updated_at: new Date().toISOString(), updated_by: ctx.user.email });
+  }
+  if (!rows.length) back(path, { ok: 'No había cambios para guardar.' });
+  const { error } = await ctx.admin.from('platform_modules').upsert(rows);
+  if (error) back(path, { error: error.message });
+  await audit(ctx, 'cambiar_precios', 'Precios generales', changes);
+  revalidateTag(CATALOG_TAG);
+  revalidatePath('/');
+  revalidatePath('/admin', 'layout');
+  back(path, { ok: `Guardado: ${rows.map((r) => MODULES.find((m) => m.key === r.key).label).join(', ')}.` });
+}
+
+export async function saveModuleOverrides(fd) {
+  const ctx = await guard('manage', fd);
+  const id = str(fd, 'bakery_id');
+  const path = from(fd);
+  const { data: sub } = await ctx.admin.from('subscriptions').select('*').eq('bakery_id', id).maybeSingle();
+  if (!sub) back(path, { error: 'Ese negocio no tiene suscripción.' });
+  const next = {};
+  for (const m of MODULES) {
+    const mode = str(fd, `mode_${m.key}`);
+    if (!['', 'visible', 'free', 'hidden'].includes(mode)) back(path, { error: 'Opción inválida.' });
+    const raw = str(fd, `price_${m.key}`);
+    const price = raw ? parsePrice(raw) : null;
+    if (raw && !price) back(path, { error: `Revisá el precio especial de ${m.label}: un número entero desde 100, o vacío para usar el general.` });
+    // Lo que está en su plan activo no se puede esconder: primero hay que sacarlo del plan.
+    if (mode === 'hidden' && paysModule(sub, m.key)) back(path, { error: `${m.label} está en su plan activo. Para ocultarlo, primero sacalo de su plan.` });
+    if (mode || price) next[m.key] = { ...(mode ? { mode } : {}), ...(price ? { price } : {}) };
+  }
+  const { error } = await ctx.admin.from('subscriptions').update({ module_overrides: next, updated_at: new Date().toISOString() }).eq('bakery_id', id);
+  if (error) back(path, { error: error.message });
+  await audit(ctx, 'modulos_del_cliente', id, { antes: sub.module_overrides || {}, ahora: next });
+  revalidatePath('/admin', 'layout');
+  back(path, { ok: 'Módulos y precios del cliente guardados.' });
 }
 
 export async function suspendBakery(fd) {

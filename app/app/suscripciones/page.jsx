@@ -32,7 +32,7 @@ export default async function Suscripciones({ searchParams }) {
     <>
       <Flash sp={sp} />
       <h1>Pedidos recurrentes</h1>
-      {!access.recurring && <Locked title="Módulo Pedidos recurrentes">Tus clientes se suscriben a viandas, cajas o budines semanales y los pedidos se generan solos.</Locked>}
+      {!access.recurring && <Locked page show={access.show.recurring} title="Módulo Pedidos recurrentes">Tus clientes se suscriben a viandas, cajas o budines semanales y los pedidos se generan solos.</Locked>}
       <div className="grid grid-3">
         <div className="card"><small className="muted">Suscripciones activas</small><div className="price">{active.length}</div></div>
         <div className="card"><small className="muted">Ingreso semanal asegurado</small><div className="price">{money(weekly)}</div></div>

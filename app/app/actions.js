@@ -15,8 +15,10 @@ import { createOrder, capacityMap } from '@/lib/orders';
 import { upsertCustomer, normPhone } from '@/lib/customers';
 import { testToken, createPreapproval } from '@/lib/mp';
 import { suggestedPrice, RECIPE_UNITS, normUnit } from '@/lib/costs';
-import { PRICES } from '@/lib/modules';
+import { MODULES, quotePlan } from '@/lib/modules';
+import { readCatalog } from '@/lib/plan-catalog';
 import { appUrl } from '@/lib/env';
+import { reportError } from '@/lib/alerts';
 import { parseUpload } from '@/lib/xlsx';
 import { importRows, previewImport } from '@/lib/imports';
 import { parseOptionsText } from '@/lib/options';
@@ -942,27 +944,33 @@ export async function subscribe(fd) {
   // pack=marketing viene de formularios viejos («Solo Marketing IA»).
   const pack = str(fd, 'pack');
   const onlyAgents = pack === 'agentes' || pack === 'marketing';
-  const base = !onlyAgents;
-  const mkt = pack === 'marketing' || fd.get('marketing') === 'on';
-  const asst = fd.get('asistente') === 'on';
-  const radar = fd.get('radar') === 'on';
-  if (onlyAgents && !mkt && !asst && !radar) back('/app/plan', { error: 'Elegí al menos un agente: Marketing IA, Asistente IA o Radar de oportunidades.' });
-  const costs = base && fd.get('costs') === 'on';
-  const wa = base && fd.get('whatsapp') === 'on';
-  const rec = base && fd.get('recurring') === 'on';
+  const wanted = Object.fromEntries(MODULES.map((m) => [m.key, fd.get(m.key) === 'on']));
+  if (pack === 'marketing') wanted.marketing = true;
   const annual = str(fd, 'period') === 'anual';
-  const monthly = (base ? PRICES.base : 0) + (costs ? PRICES.costs : 0) + (wa ? PRICES.whatsapp : 0) + (rec ? PRICES.recurring : 0) + (mkt ? PRICES.marketing : 0) + (asst ? PRICES.asistente : 0) + (radar ? PRICES.radar : 0);
+  // Precios y excepciones directo de la base (no del navegador ni de la caché): si no se pueden leer, no se cobra.
+  let quote = null;
+  try {
+    const admin = createAdmin();
+    const [catalog, { data: sub, error }] = await Promise.all([readCatalog(), admin.from('subscriptions').select('*').eq('bakery_id', bakery.id).maybeSingle()]);
+    if (error) throw error;
+    quote = quotePlan(sub, catalog, { onlyAgents, wanted });
+  } catch (e) {
+    await reportError('plan:precios', e, { bakeryId: bakery.id });
+    quote = { error: 'No pudimos leer los precios. Probá de nuevo en un minuto.' };
+  }
+  if (quote.error) back('/app/plan', { error: quote.error });
+  const { on } = quote;
+  const bit = (k) => (on[k] ? 1 : 0);
   // Anual: se paga una vez por año el equivalente a 10 meses (2 meses gratis).
-  const amount = annual ? monthly * 10 : monthly;
-  const modules = [base && 'Base', costs && 'Costos y producción', wa && 'WhatsApp', rec && 'Pedidos recurrentes', mkt && 'Marketing IA', asst && 'Asistente IA', radar && 'Radar de oportunidades'].filter(Boolean).join(' + ');
+  const amount = annual ? quote.monthly * 10 : quote.monthly;
   let url = null;
   let err = null;
   try {
     const pre = await createPreapproval(process.env.MP_PLATFORM_ACCESS_TOKEN, {
-      reason: `HakkiraApp – ${modules}${annual ? ' (anual)' : ''}`,
+      reason: `HakkiraApp – ${quote.names.join(' + ')}${annual ? ' (anual)' : ''}`,
       amount,
       payerEmail: user.email,
-      externalReference: `${bakery.id}|${costs ? 1 : 0}|${wa ? 1 : 0}|${rec ? 1 : 0}|${annual ? 'anual' : 'mensual'}|${mkt ? 1 : 0}|${base ? 1 : 0}|${asst ? 1 : 0}|${radar ? 1 : 0}`,
+      externalReference: [bakery.id, bit('costs'), bit('whatsapp'), bit('recurring'), annual ? 'anual' : 'mensual', bit('marketing'), bit('base'), bit('asistente'), bit('radar')].join('|'),
       backUrl: `${appUrl()}/app/plan`,
       ...(annual ? { frequency: 12, frequencyType: 'months' } : {}),
     });

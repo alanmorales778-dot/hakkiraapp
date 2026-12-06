@@ -39,11 +39,17 @@ export function UploadCard({ kind, action, driveConnected }) {
   );
 }
 
-export function Locked({ title, children }) {
+// show = false: el equipo de HakkiraApp no le ofrece ese módulo a este negocio, así que no se lo mostramos.
+export function Locked({ title, children, show = true, page = false }) {
+  if (!show) return page ? <Unavailable /> : null;
   return (
     <div className="alert info">
       <strong>{title}</strong>
       <div>{children} <a href="/app/plan">Ver planes →</a></div>
     </div>
   );
+}
+
+export function Unavailable() {
+  return <div className="alert info">Esta sección no está disponible en tu cuenta. Si la necesitás, escribinos.</div>;
 }

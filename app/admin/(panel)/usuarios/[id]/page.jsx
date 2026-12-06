@@ -3,11 +3,13 @@ import { notFound } from 'next/navigation';
 import { requireAdmin, overview, accountState, daysLeft, ago } from '@/lib/admin';
 import { RUBROS } from '@/lib/rubros';
 import { money, dateTimeLabel } from '@/lib/format';
+import { MODULES, offersFor, overrideOf, paysModule } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { Flash, StatusBadge } from '@/app/app/ui';
 import ConfirmButton from '@/app/app/confirm-button';
 import LinkForm from '@/app/admin/link-form';
 import {
-  extendTrial, setPlan, suspendBakery, reactivateBakery, toggleTestFlag, saveAdminNotes,
+  extendTrial, setPlan, saveModuleOverrides, suspendBakery, reactivateBakery, toggleTestFlag, saveAdminNotes,
   makeAccessLink, addParticipant, setParticipant, resetTestData, deleteTestAccount,
 } from '@/app/admin/actions';
 
@@ -31,6 +33,8 @@ export default async function Ficha({ params, searchParams }) {
   let pilot = null;
   let subPeriod = null;
   let hasRadar = false;
+  let sub = null;
+  const catalog = await getCatalog();
   if (r.bakery_id) {
     const { data: noteRow } = await admin.from('bakery_admin_notes').select('notes').eq('bakery_id', r.bakery_id).maybeSingle();
     ({ data: bakery } = await admin.from('bakeries').select('id,name,slug,business_type,whatsapp_contact,pickup_address,created_at,suspended_reason,is_test,google_email,mp_access_token_enc,wa_phone_number_id,logo_url').eq('id', r.bakery_id).single());
@@ -38,7 +42,8 @@ export default async function Ficha({ params, searchParams }) {
     ({ data: orders } = await admin.from('orders').select('id,product_name,customer_name,total,status,date,created_at,channel').eq('bakery_id', r.bakery_id).order('created_at', { ascending: false }).limit(8));
     ({ data: feedback } = await admin.from('pilot_feedback').select('id,kind,rating,message,status,created_at').eq('bakery_id', r.bakery_id).order('created_at', { ascending: false }).limit(10));
     ({ data: errors } = await admin.from('app_errors').select('id,at,source,message').eq('bakery_id', r.bakery_id).order('at', { ascending: false }).limit(10));
-    const { data: subRow } = await admin.from('subscriptions').select('billing_period,has_radar').eq('bakery_id', r.bakery_id).maybeSingle();
+    const { data: subRow } = await admin.from('subscriptions').select('*').eq('bakery_id', r.bakery_id).maybeSingle();
+    sub = subRow;
     subPeriod = subRow?.billing_period || null;
     hasRadar = !!subRow?.has_radar;
     ({ data: pilot } = await admin.from('pilot_participants').select('*, pilot_invites(code,label)').eq('bakery_id', r.bakery_id).maybeSingle());
@@ -97,7 +102,7 @@ export default async function Ficha({ params, searchParams }) {
                 {r.sub_status === 'trial' && r.trial_ends_at && <> · prueba hasta {dateTimeLabel(r.trial_ends_at)} ({dl > 0 ? `${dl} días` : 'vencida'})</>}
                 {r.amount ? <> · {money(r.amount)}{subPeriod === 'anual' ? '/año' : '/mes'}</> : null}
               </p>
-              <p className="muted" style={{ fontSize: 13 }}>Módulos: {st.key === 'prueba' ? 'todos (prueba gratis)' : [r.has_base !== false && 'Base', r.has_costs && 'Costos', r.has_recurring && 'Recurrentes', r.has_whatsapp && 'Bot WhatsApp', r.has_marketing && 'Marketing IA', r.has_assistant && 'Asistente IA', hasRadar && 'Radar'].filter(Boolean).join(' · ') || 'ninguno'}</p>
+              <p className="muted" style={{ fontSize: 13 }}>Módulos: {st.key === 'prueba' ? 'en prueba gratis (el detalle está abajo, en Módulos y precios)' : [r.has_base !== false && 'Base', r.has_costs && 'Costos', r.has_recurring && 'Recurrentes', r.has_whatsapp && 'Bot WhatsApp', r.has_marketing && 'Marketing IA', r.has_assistant && 'Asistente IA', hasRadar && 'Radar'].filter(Boolean).join(' · ') || 'ninguno'}</p>
               {can('support') && (
                 <form action={extendTrial} className="adm-inline" style={{ marginBottom: 12 }}>
                   <input type="hidden" name="bakery_id" value={r.bakery_id} />
@@ -137,6 +142,43 @@ export default async function Ficha({ params, searchParams }) {
           )}
         </div>
       </div>
+
+      {sub && (
+        <form action={saveModuleOverrides} className="card" id="modulos">
+          <input type="hidden" name="bakery_id" value={r.bakery_id} />
+          <input type="hidden" name="back" value={`${here}#modulos`} />
+          <h2>Módulos y precios de este cliente</h2>
+          <div className="table-wrap">
+            <table className="adm-table adm-mods">
+              <thead><tr><th>Módulo</th><th>Qué ve</th><th className="r">Precio general</th><th className="r">Precio especial</th></tr></thead>
+              <tbody>
+                {MODULES.map((m) => {
+                  const o = overrideOf(sub, m.key);
+                  const offer = offersFor(sub, catalog)[m.key];
+                  const general = catalog[m.key].visible ? 'a la venta' : 'oculto';
+                  return (
+                    <tr key={m.key}>
+                      <td><strong>{m.label}</strong>{paysModule(sub, m.key) ? <small>En su plan activo</small> : m.needsBase && <small>Necesita la Base</small>}</td>
+                      <td>
+                        <select name={`mode_${m.key}`} defaultValue={o.mode} disabled={!can('manage')} aria-label={`Qué ve de ${m.label}`}>
+                          <option value="">Como todos ({general})</option>
+                          <option value="visible">Lo ve y lo puede contratar</option>
+                          <option value="free">Lo usa sin cargo</option>
+                          <option value="hidden">No lo ve</option>
+                        </select>
+                      </td>
+                      <td className="r">{money(offer.listPrice)}</td>
+                      <td className="r"><input className="num" name={`price_${m.key}`} inputMode="numeric" placeholder="—" defaultValue={o.price ? o.price.toLocaleString('es-AR') : ''} readOnly={!can('manage')} aria-label={`Precio especial de ${m.label}`} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: '12px 0' }}>El precio especial se usa cuando se suscribe desde Plan. Si ya está pagando, Mercado Pago le sigue cobrando lo mismo hasta que cambie de suscripción. En la prueba gratis usa todo lo que ve.</p>
+          {can('manage') && <button className="btn small">Guardar módulos y precios</button>}
+        </form>
+      )}
 
       <div className="grid grid-2">
         <div className="card">

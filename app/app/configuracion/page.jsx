@@ -296,6 +296,7 @@ export default async function Configuracion({ searchParams }) {
       )}
 
       {/* WhatsApp */}
+      {access.show.whatsapp && (
       <details className="card fold" id="whatsapp">
         <summary><h2>Bot de WhatsApp</h2></summary>
         {!access.whatsapp && <Locked title="Módulo Bot de WhatsApp">Activalo para que tus clientes pidan solos por WhatsApp.</Locked>}
@@ -347,6 +348,7 @@ export default async function Configuracion({ searchParams }) {
           </form>
         </details>
       </details>
+      )}
       <p className="muted" style={{ fontSize: 13, marginTop: 20 }}>
         <Link href="/app/actividad">Ver la actividad de tu cuenta</Link> · <a href="/nueva-clave">Cambiar mi contraseña</a>
       </p>

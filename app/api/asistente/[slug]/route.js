@@ -9,6 +9,7 @@
 import { NextResponse } from 'next/server';
 import { createAdmin, createClient } from '@/lib/supabase';
 import { moduleAccess, ASSISTANT_LIMITS } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { loadSettings, monthUsage, aiReply, publicMessages, newToken, transcribe, saveMemory } from '@/lib/assistant';
 import { addMessage, confirmDraftOrder, alertOwner } from '@/lib/assistant-chat';
 import { notify } from '@/lib/notifications';
@@ -29,7 +30,7 @@ async function loadBakery(admin, slug) {
   const { data: bakery } = await admin.from('bakeries').select('*').eq('slug', String(slug).slice(0, 80)).maybeSingle();
   if (!bakery) return null;
   const { data: sub } = await admin.from('subscriptions').select('*').eq('bakery_id', bakery.id).maybeSingle();
-  return { bakery, access: moduleAccess(sub, bakery) };
+  return { bakery, access: moduleAccess(sub, bakery, await getCatalog()) };
 }
 
 async function loadConversation(admin, bakeryId, c, t) {

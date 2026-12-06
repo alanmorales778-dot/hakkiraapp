@@ -47,7 +47,7 @@ export default async function Rentabilidad({ searchParams }) {
       <>
         <h1>Costos y ganancias</h1>
         <NumerosTabs active="ganancia" />
-        <Locked title="Rentabilidad por producto">Con el módulo de Costos ves cuánto ganaste con cada producto en el mes.</Locked>
+        <Locked page show={access.show.costs} title="Rentabilidad por producto">Con el módulo de Costos ves cuánto ganaste con cada producto en el mes.</Locked>
       </>
     );
   }

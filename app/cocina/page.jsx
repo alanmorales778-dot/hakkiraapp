@@ -19,8 +19,8 @@ export default async function Cocina({ searchParams }) {
     return (
       <div className="kitchen">
         <p className="eyebrow disp" style={{ margin: 0, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase' }}>{T.workMode}</p>
-        <h1 className="disp">Está incluido en el módulo Costos y producción.</h1>
-        <div className="row"><Link href="/app/plan" className="btn large">Ver planes</Link><Link href="/app" className="btn kitchen-exit">Volver al panel</Link></div>
+        <h1 className="disp">{access.show.costs ? 'Está incluido en el módulo Costos y producción.' : 'Esta pantalla no está disponible en tu cuenta.'}</h1>
+        <div className="row">{access.show.costs && <Link href="/app/plan" className="btn large">Ver planes</Link>}<Link href="/app" className="btn kitchen-exit">Volver al panel</Link></div>
       </div>
     );
   }

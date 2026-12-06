@@ -1,9 +1,11 @@
 import CopyLink from '../copy-link';
+import PlanChooser from './plan-chooser';
 import { appUrl } from '@/lib/env';
 import { requireBakery } from '@/lib/session';
 import { subscribe } from '../actions';
 import { Flash } from '../ui';
-import { PRICES, ASSISTANT_LIMITS, moduleAccess } from '@/lib/modules';
+import { ASSISTANT_LIMITS, MODULES, moduleAccess, offersFor, planNames } from '@/lib/modules';
+import { getCatalog } from '@/lib/plan-catalog';
 import { money, dateTimeLabel } from '@/lib/format';
 import { createAdmin } from '@/lib/supabase';
 import { getPreapproval } from '@/lib/mp';
@@ -12,6 +14,7 @@ import { applyPreapproval } from '@/lib/billing';
 export default async function Plan({ searchParams }) {
   const sp = await searchParams;
   let { bakery, sub, access } = await requireBakery();
+  const catalog = await getCatalog();
 
   // Al volver de Mercado Pago, sincronizar el estado sin esperar el webhook
   // (la que empezó a pagar y, si no está activa, la vigente)
@@ -24,59 +27,47 @@ export default async function Plan({ searchParams }) {
         const updated = await applyPreapproval(createAdmin(), pre);
         if (updated) {
           sub = updated;
-          access = moduleAccess(sub, bakery);
+          access = moduleAccess(sub, bakery, catalog);
         }
       } catch {}
     }
   }
+
+  const offers = offersFor(sub, catalog);
+  const freeNames = MODULES.filter((m) => offers[m.key].free && access.show[m.key] && (!m.needsBase || access.base)).map((m) => m.label);
+  const allInTrial = MODULES.every((m) => access.show[m.key]);
+  const canSubscribe = MODULES.some((m) => offers[m.key].offered && (!m.needsBase || offers.base.offered || offers.base.free));
 
   return (
     <>
       <h1>Tu plan</h1>
       <Flash sp={sp} />
       <div className="card">
-        {access.trial && <p>Estás en la <strong>prueba gratis</strong> con todos los módulos hasta el {dateTimeLabel(access.trialEnds)}.</p>}
+        {access.trial && <p>Estás en la <strong>prueba gratis</strong> {allInTrial ? 'con todos los módulos' : 'con los módulos disponibles en tu cuenta'} hasta el {dateTimeLabel(access.trialEnds)}.</p>}
         {access.active && (
           <p>
-            Suscripción <span className="badge ok">activa</span>: {[sub.has_base !== false && 'Base', sub.has_base !== false && sub.has_costs && 'Costos y producción', sub.has_base !== false && sub.has_recurring && 'Pedidos recurrentes', sub.has_base !== false && sub.has_whatsapp && 'Bot de WhatsApp', sub.has_marketing && 'Marketing IA', sub.has_assistant && 'Asistente IA', sub.has_radar && 'Radar de oportunidades'].filter(Boolean).join(' + ')} · {sub.billing_period === 'anual' ? `${money(sub.amount)} por año` : `${money(sub.amount)} por mes`}.
+            Suscripción <span className="badge ok">activa</span>: {planNames(sub).join(' + ')} · {sub.billing_period === 'anual' ? `${money(sub.amount)} por año` : `${money(sub.amount)} por mes`}.
             Para cambiar o cancelar, gestionala desde tu cuenta de Mercado Pago (Suscripciones).
           </p>
         )}
-        {!access.trial && !access.active && <p><span className="badge bad">Sin plan activo</span> Tu catálogo y el bot no toman pedidos nuevos hasta que actives un plan.</p>}
+        {freeNames.length > 0 && access.status !== 'suspended' && <p><span className="badge ok">Sin cargo</span> Tenés incluido: {freeNames.join(' + ')}.</p>}
+        {!access.trial && !access.active && !access.base && !access.agentsOnly && <p><span className="badge bad">Sin plan activo</span> Tu catálogo y el bot no toman pedidos nuevos hasta que actives un plan.</p>}
       </div>
 
-      {!access.active && (
-        <div className="card">
-          <h2>Elegí tus módulos</h2>
-          <form action={subscribe}>
-            <div className="stack">
-              <label className="inline-label"><input type="radio" name="pack" value="completo" defaultChecked={!access.agentsOnly} /> <strong>HakkiraApp para tu negocio</strong>: la Base y los módulos que elijas abajo.</label>
-              <label className="inline-label"><input type="radio" name="pack" value="agentes" defaultChecked={access.agentsOnly} /> <strong>Solo agentes de IA</strong>: Marketing IA, Asistente IA y/o Radar de oportunidades, sin agenda ni pedidos online.</label>
-            </div>
-            <h3 style={{ marginTop: 16 }}>Módulos de la Base (si elegiste HakkiraApp para tu negocio)</h3>
-            <div className="stack">
-              <label className="inline-label"><input type="checkbox" checked readOnly disabled /> Base: agenda, cupos, señas, saldo, clientes, catálogo con personalización y stock — {money(PRICES.base)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="costs" defaultChecked /> Costos y producción: recetas, precio mínimo, hoja de producción, lista de compras y rentabilidad — +{money(PRICES.costs)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="recurring" /> Pedidos recurrentes: suscripciones semanales con débito automático — +{money(PRICES.recurring)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="whatsapp" /> Bot de WhatsApp — +{money(PRICES.whatsapp)}/mes (+ costo de mensajes de Meta)</label>
-            </div>
-            <h3 style={{ marginTop: 16 }}>Agentes de IA (con la Base o solos)</h3>
-            <div className="stack">
-              <label className="inline-label"><input type="checkbox" name="marketing" defaultChecked={access.marketingOnly} /> Marketing IA: publicaciones, guiones de reels, kits de venta por producto y aprobación antes de publicar — +{money(PRICES.marketing)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="asistente" defaultChecked={access.assistantOnly} /> Asistente IA: chat en tu catálogo que atiende a tus clientes las 24 h con tus productos, precios y lugares reales ({ASSISTANT_LIMITS.conversations} conversaciones por mes) — +{money(PRICES.asistente)}/mes</label>
-              <label className="inline-label"><input type="checkbox" name="radar" defaultChecked={access.radar && !access.base} /> Radar de oportunidades: investiga el mercado y las redes cada semana y te dice qué vender y dónde comprar más barato, con una charla para preguntarle — +{money(PRICES.radar)}/mes</label>
-            </div>
-            <div className="field" style={{ marginTop: 12 }}>
-              <label>¿Cómo querés pagar?</label>
-              <div className="stack">
-                <label className="inline-label"><input type="radio" name="period" value="mensual" defaultChecked /> Mensual: se cobra todos los meses, cancelás cuando quieras.</label>
-                <label className="inline-label"><input type="radio" name="period" value="anual" /> Anual: pagás 10 meses y usás 12 (<strong>2 meses gratis</strong>).</label>
-              </div>
-            </div>
-            <p className="muted">Se cobra con Mercado Pago.</p>
-            <button className="btn">Suscribirme con Mercado Pago</button>
-          </form>
-        </div>
+      {!access.active && canSubscribe && (
+        <>
+          <h2 style={{ marginTop: 8 }}>Elegí tu plan</h2>
+          <p className="muted" style={{ marginTop: -4 }}>Marcá lo que querés usar y el total se arma solo en «Tu plan». Precios finales en pesos.</p>
+          <PlanChooser
+            action={subscribe}
+            offers={offers}
+            assistantConversations={ASSISTANT_LIMITS.conversations}
+            initial={{
+              pack: access.agentsOnly ? 'agentes' : 'completo',
+              on: { costs: true, recurring: false, whatsapp: false, marketing: !!access.marketingOnly, asistente: !!access.assistantOnly, radar: access.radar && !access.base },
+            }}
+          />
+        </>
       )}
 
       {bakery.referral_code && (
