@@ -7,10 +7,10 @@ import { requireAdmin, audit, accessLink, randomCode, QA_SCENARIOS, ROLES, ROLE_
 import { createClient } from '@/lib/supabase';
 import { seedTestBusiness } from '@/lib/admin-seed';
 import { RUBROS, rubroOf } from '@/lib/rubros';
-import { slugify } from '@/lib/format';
+import { slugify, todayAR, addDays, dayAR, daysText } from '@/lib/format';
 import { appUrl } from '@/lib/env';
 import { MODULES, paysModule } from '@/lib/modules';
-import { readCatalog, CATALOG_TAG } from '@/lib/plan-catalog';
+import { readCatalog, readTrialDays, CATALOG_TAG } from '@/lib/plan-catalog';
 
 const str = (fd, k) => String(fd.get(k) ?? '').trim();
 const int = (fd, k, d) => {
@@ -121,6 +121,44 @@ export async function savePricing(fd) {
   revalidatePath('/');
   revalidatePath('/admin', 'layout');
   back(path, { ok: `Guardado: ${rows.map((r) => MODULES.find((m) => m.key === r.key).label).join(', ')}.` });
+}
+
+// Días de prueba para las cuentas que se creen de ahora en más (las actuales no cambian).
+export async function saveTrialDays(fd) {
+  const path = '/admin/modulos';
+  const ctx = await guard('pricing', fd);
+  const raw = str(fd, 'trial_days');
+  const days = /^\d{1,3}$/.test(raw) ? Number(raw) : 0;
+  if (days < 1 || days > 365) back(path, { error: 'Los días de prueba tienen que ser un número entre 1 y 365.' });
+  let before = null;
+  try { before = await readTrialDays(); } catch (e) { back(path, { error: `No se pudieron leer los días de prueba: ${e.message}` }); }
+  if (before === days) back(path, { ok: 'No había cambios para guardar.' });
+  const { error } = await ctx.admin.from('platform_settings').update({ trial_days: days, updated_at: new Date().toISOString(), updated_by: ctx.user.email }).eq('id', true);
+  if (error) back(path, { error: error.message });
+  await audit(ctx, 'cambiar_dias_de_prueba', 'Cuentas nuevas', { antes: before, ahora: days });
+  revalidateTag(CATALOG_TAG);
+  for (const p of ['/', '/registro', '/terminos']) revalidatePath(p);
+  revalidatePath('/admin', 'layout');
+  back(path, { ok: `Listo: las cuentas nuevas arrancan con ${daysText(days)} gratis.` });
+}
+
+// Fecha exacta de fin de la prueba (alarga o acorta). Termina al final de ese día, hora de Argentina.
+export async function setTrialEnd(fd) {
+  const ctx = await guard('manage', fd);
+  const id = str(fd, 'bakery_id');
+  const path = from(fd);
+  const day = str(fd, 'until');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T12:00:00Z`)) || addDays(day, 0) !== day) back(path, { error: 'Elegí una fecha.' });
+  if (day < todayAR() || day > addDays(todayAR(), 365)) back(path, { error: 'La fecha tiene que ser desde hoy y hasta un año.' });
+  const { data: sub } = await ctx.admin.from('subscriptions').select('status,trial_ends_at').eq('bakery_id', id).maybeSingle();
+  if (sub?.status !== 'trial') back(path, { error: 'Ese negocio no está en prueba gratis.' });
+  if (dayAR(sub.trial_ends_at) === day && new Date(sub.trial_ends_at) > new Date()) back(path, { ok: 'La prueba ya terminaba ese día.' });
+  const until = new Date(`${day}T23:59:59-03:00`).toISOString();
+  const { data: done, error } = await ctx.admin.from('subscriptions').update({ trial_ends_at: until, updated_at: new Date().toISOString() }).eq('bakery_id', id).eq('status', 'trial').select('bakery_id');
+  if (error || !done?.length) back(path, { error: error?.message || 'Ese negocio ya no está en prueba gratis.' });
+  await audit(ctx, 'fecha_de_prueba', id, { antes: sub.trial_ends_at, ahora: until });
+  revalidatePath('/admin', 'layout');
+  back(path, { ok: `La prueba gratis termina el ${day.split('-').reverse().join('/')}.` });
 }
 
 export async function saveModuleOverrides(fd) {

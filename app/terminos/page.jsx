@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import LegalShell, { CONTACT } from '../legal/shell';
+import { getTrialDays } from '@/lib/plan-catalog';
+import { daysText } from '@/lib/format';
 
 export const metadata = { title: 'Términos y condiciones — HakkiraApp', description: 'Condiciones de uso de HakkiraApp, sus módulos, Marketing IA, Asistente IA y la publicación en redes sociales.' };
 
@@ -19,7 +21,10 @@ const TOC = [
   ['ley', 'Ley aplicable y contacto'],
 ];
 
-export default function Terminos() {
+export const revalidate = 300;
+
+export default async function Terminos() {
+  const trialDays = await getTrialDays();
   return (
     <LegalShell title="Términos y condiciones" toc={TOC}>
       <h2 id="aceptacion">1. Aceptación</h2>
@@ -45,7 +50,7 @@ export default function Terminos() {
       </ul>
 
       <h2 id="pagos">4. Prueba, precios, pagos y cancelación</h2>
-      <p>Las cuentas nuevas tienen 14 días de prueba con todos los módulos, sin tarjeta. Después, la suscripción se cobra por mes (o por año, si lo elegís) y por adelantado con Mercado Pago, según los módulos elegidos. Los precios están en pesos e incluyen impuestos; si cambian, te avisamos con al menos 30 días de anticipación.</p>
+      <p>Las cuentas nuevas tienen {daysText(trialDays)} de prueba con todos los módulos, sin tarjeta. Después, la suscripción se cobra por mes (o por año, si lo elegís) y por adelantado con Mercado Pago, según los módulos elegidos. Los precios están en pesos e incluyen impuestos; si cambian, te avisamos con al menos 30 días de anticipación.</p>
       <p>Podés cancelar cuando quieras desde Mercado Pago o escribiéndonos: el servicio sigue activo hasta el fin del período pagado y no hay reintegros por períodos parciales. Si contrataste como consumidor, podés revocar la contratación dentro de los 10 días corridos desde el pago, sin costo, escribiendo a <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
 
       <h2 id="cobros">5. Cobros a tus clientes</h2>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { getCatalog } from '@/lib/plan-catalog';
+import { daysText } from '@/lib/format';
+import { getCatalog, getTrialDays } from '@/lib/plan-catalog';
 import { RUBROS, publicRubros } from '@/lib/rubros';
 import Logo from './logo';
 import PlanBuilder from './plan-builder';
@@ -97,14 +98,15 @@ const FAQ = [
   ['¿Puedo llevarme mis datos?', 'Sí. Desde Ajustes bajás en Excel tus pedidos, clientes, productos, insumos y ganancias, cuando quieras.'],
   ['¿Hay que instalar algo?', 'No hace falta. Funciona desde el navegador, y si querés la instalás en el celular como una app para recibir avisos.'],
   ['¿Emite factura electrónica?', 'Todavía no: por ahora seguís facturando como hoy. Es una de las próximas funciones.'],
-  ['¿Qué pasa cuando terminan los 14 días?', 'Elegís los módulos que te sirven y pagás por mes. Si no seguís, no se te cobra nada: la prueba no pide tarjeta.'],
+  ['¿Qué pasa cuando termina la prueba gratis?', 'Elegís los módulos que te sirven y pagás por mes. Si no seguís, no se te cobra nada: la prueba no pide tarjeta.'],
 ];
 
 // Los precios salen del panel (Admin → Módulos y precios): al guardar ahí, esta página se actualiza.
 export const revalidate = 300;
 
 export default async function Home() {
-  const catalog = await getCatalog();
+  const [catalog, trialDays] = await Promise.all([getCatalog(), getTrialDays()]);
+  const days = daysText(trialDays);
   const rubros = publicRubros();
   return (
     <>
@@ -134,7 +136,7 @@ export default async function Home() {
               </p>
               <div className="hero2-cta">
                 <Link href="/registro" className="btn large">
-                  Probar 14 días gratis
+                  {`Probar ${days} gratis`}
                   <Ico d={['M5 12h14', 'm13 6 6 6-6 6']} color="currentColor" size={18} />
                 </Link>
                 <a href="#video" className="btn large ghost">Ver el video</a>
@@ -369,7 +371,7 @@ export default async function Home() {
         </section>
 
         <section id="precios" className="section container" style={{ paddingBottom: 40 }}>
-          <PlanBuilder catalog={catalog} />
+          <PlanBuilder catalog={catalog} days={days} />
         </section>
 
         <section id="preguntas" className="section container" style={{ paddingTop: 40, paddingBottom: 88 }}>
@@ -389,7 +391,7 @@ export default async function Home() {
           <div className="cta-band">
             <div style={{ maxWidth: 620 }}>
               <h2>Esta noche tu link ya puede estar tomando pedidos.</h2>
-              <p>14 días gratis con todos los módulos. Sin tarjeta y sin comisión por venta.</p>
+              <p>{days} gratis con todos los módulos. Sin tarjeta y sin comisión por venta.</p>
             </div>
             <Link href="/registro" className="btn large">Empezar gratis</Link>
           </div>

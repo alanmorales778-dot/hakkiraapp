@@ -8,6 +8,7 @@ import { getCatalog } from '@/lib/plan-catalog';
 import { Flash, StatusBadge } from '@/app/app/ui';
 import ConfirmButton from '@/app/app/confirm-button';
 import LinkForm from '@/app/admin/link-form';
+import TrialDate from '@/app/admin/trial-date';
 import {
   extendTrial, setPlan, saveModuleOverrides, suspendBakery, reactivateBakery, toggleTestFlag, saveAdminNotes,
   makeAccessLink, addParticipant, setParticipant, resetTestData, deleteTestAccount,
@@ -112,6 +113,7 @@ export default async function Ficha({ params, searchParams }) {
                   <button className="btn secondary small">Extender</button>
                 </form>
               )}
+              {can('manage') && sub?.status === 'trial' && <div style={{ marginBottom: 12 }}><div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Fin de la prueba gratis</div><TrialDate sub={sub} edit back={here} /></div>}
               {can('manage') && (
                 <details>
                   <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>Cambiar plan a mano</summary>

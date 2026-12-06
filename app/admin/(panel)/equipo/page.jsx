@@ -10,10 +10,10 @@ const MATRIX = [
   ['Extender pruebas, generar link de nueva contraseña', ['owner', 'admin', 'soporte']],
   ['Responder comentarios, marcar el plan de pruebas, notas', ['owner', 'admin', 'soporte']],
   ['Dar usuario (invitar), cambiar plan, suspender', ['owner', 'admin']],
-  ['Elegir qué módulos ve un cliente y su precio especial', ['owner', 'admin']],
+  ['Elegir qué módulos ve un cliente, su precio especial y cuándo termina su prueba', ['owner', 'admin']],
   ['Crear invitaciones piloto y cuentas de prueba', ['owner', 'admin']],
   ['Entrar a cuentas de prueba, reiniciarlas o borrarlas', ['owner', 'admin']],
-  ['Cambiar los precios generales y qué está a la venta', ['owner']],
+  ['Cambiar los precios generales, qué está a la venta y los días de prueba', ['owner']],
   ['Sumar o sacar gente del equipo y cambiar perfiles', ['owner']],
 ];
 

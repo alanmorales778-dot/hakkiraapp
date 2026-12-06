@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 const fmt = (n) => '$ ' + n.toLocaleString('es-AR');
 
-export default function PlanBuilder({ catalog }) {
+export default function PlanBuilder({ catalog, days }) {
   const prices = Object.fromEntries(Object.entries(catalog).map(([k, m]) => [k, m.price]));
   const [on, setOn] = useState({ costs: true, recurring: false, whatsapp: false, marketing: false, asistente: false });
   const [bump, setBump] = useState(0);
@@ -26,12 +26,12 @@ export default function PlanBuilder({ catalog }) {
       <div style={{ position: 'sticky', top: 96, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <span className="eyebrow">Precios</span>
         <h2 className="big" style={{ margin: 0 }}>Pagás la base y sumás solo lo que usás.</h2>
-        <p style={{ color: 'var(--ink-2)', fontSize: 17, margin: 0 }}>Precios finales en pesos, por mes. Los primeros 14 días tenés todos los módulos activados.</p>
+        <p style={{ color: 'var(--ink-2)', fontSize: 17, margin: 0 }}>Precios finales en pesos, por mes. La prueba gratis de {days} incluye todos los módulos.</p>
         <div className="card plan-total" style={{ marginTop: 8, padding: 24 }}>
           <div className="muted" style={{ fontSize: 14 }}>Tu plan con lo que elegiste</div>
           <div key={bump} className="price pop">{fmt(total)}<span style={{ fontSize: 16, fontWeight: 600, color: '#d4d4d8' }}> /mes</span></div>
           <div className="muted" style={{ fontSize: 14 }}>{chosen.length ? 'Base + ' + chosen.map((m) => m.name).join(' + ') : 'Solo la base'}</div>
-          <Link className="btn large block" href="/registro" style={{ marginTop: 16 }}>Empezar 14 días gratis</Link>
+          <Link className="btn large block" href="/registro" style={{ marginTop: 16 }}>Empezar {days} gratis</Link>
         </div>
       </div>
       <div>

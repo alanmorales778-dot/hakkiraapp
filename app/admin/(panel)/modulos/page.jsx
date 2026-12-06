@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { requireAdmin, overview, accountState, ago } from '@/lib/admin';
 import { MODULES, DEFAULT_CATALOG, moduleAccess, offersFor, overrideOf, paysModule } from '@/lib/modules';
-import { readCatalog } from '@/lib/plan-catalog';
+import { readCatalog, readTrialDays } from '@/lib/plan-catalog';
 import { money } from '@/lib/format';
 import { Flash } from '@/app/app/ui';
 import ConfirmButton from '@/app/app/confirm-button';
-import { savePricing } from '@/app/admin/actions';
+import { savePricing, saveTrialDays } from '@/app/admin/actions';
+import TrialDate from '@/app/admin/trial-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ export default async function Modulos({ searchParams }) {
   let catalog = DEFAULT_CATALOG;
   let loadError = null;
   try { catalog = await readCatalog(); } catch (e) { loadError = e.message; }
+  const trialDays = await readTrialDays().catch(() => null);
   const [rows, { data: subs }, { data: saved }] = await Promise.all([
     overview(admin),
     admin.from('subscriptions').select('*'),
@@ -44,7 +46,7 @@ export default async function Modulos({ searchParams }) {
       <div className="page-head">
         <div>
           <h1>Módulos y precios</h1>
-          <p>El precio general de cada módulo, cuáles están a la venta y qué ve cada cliente.</p>
+          <p>El precio general de cada módulo, cuáles están a la venta, la prueba gratis y qué ve cada cliente.</p>
         </div>
       </div>
       {loadError && <div className="alert bad">No se pudieron leer los precios guardados ({loadError}). Abajo se ven los de fábrica.</div>}
@@ -78,10 +80,22 @@ export default async function Modulos({ searchParams }) {
         ) : !can('pricing') && <p className="muted" style={{ fontSize: 13 }}>Solo el Dueño puede cambiar los precios generales.</p>}
       </form>
 
+      <form action={saveTrialDays} className="card">
+        <h2>Prueba gratis para cuentas nuevas</h2>
+        {trialDays === null ? <div className="alert bad">No se pudieron leer los días de prueba guardados.</div> : can('pricing') ? (
+          <div className="adm-inline">
+            <input key={trialDays} name="trial_days" type="number" min="1" max="365" required defaultValue={trialDays} style={{ width: 90 }} aria-label="Días de prueba gratis" />
+            <span>días</span>
+            <button className="btn small">Guardar días</button>
+          </div>
+        ) : <p>{trialDays} días</p>}
+        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Vale para quien cree su negocio desde ahora y se actualiza en la página pública, el registro y los términos. Las pruebas que ya empezaron se cambian abajo, cliente por cliente.</p>
+      </form>
+
       <div className="page-head" id="clientes" style={{ marginTop: 28 }}>
         <div>
           <h2 style={{ margin: 0 }}>Qué ve cada cliente</h2>
-          <p>Tocá un negocio para ocultarle un módulo, dárselo sin cargo o ponerle un precio especial.</p>
+          <p>Tocá un negocio para ocultarle un módulo, dárselo sin cargo o ponerle un precio especial. La fecha de la prueba gratis se cambia en la tabla: cuando falten 3 días o menos, le llega el aviso por mail.</p>
         </div>
       </div>
       <form className="row" style={{ marginBottom: 10 }} role="search" action="/admin/modulos#clientes">
@@ -92,9 +106,9 @@ export default async function Modulos({ searchParams }) {
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
           <table className="adm-table adm-mods">
-            <thead><tr><th>Negocio</th>{MODULES.map((m) => <th key={m.key}>{SHORT[m.key] || m.label}</th>)}</tr></thead>
+            <thead><tr><th>Negocio</th><th>Prueba gratis</th>{MODULES.map((m) => <th key={m.key}>{SHORT[m.key] || m.label}</th>)}</tr></thead>
             <tbody>
-              {!list.length && <tr><td colSpan={MODULES.length + 1} className="muted">No hay negocios con esa búsqueda.</td></tr>}
+              {!list.length && <tr><td colSpan={MODULES.length + 2} className="muted">No hay negocios con esa búsqueda.</td></tr>}
               {list.map((r) => {
                 const sub = subOf.get(r.bakery_id);
                 const access = moduleAccess(sub, { suspended_at: r.suspended_at }, catalog);
@@ -102,6 +116,7 @@ export default async function Modulos({ searchParams }) {
                 return (
                   <tr key={r.bakery_id}>
                     <td><Link href={`/admin/usuarios/${r.user_id}#modulos`}><strong>{r.bakery_name}</strong></Link><small>{accountState(r).label}{r.is_test ? ' · cuenta de prueba' : ''}</small></td>
+                    <td><TrialDate sub={sub} edit={can('manage')} back={`/admin/modulos${q ? `?q=${encodeURIComponent(q)}` : ''}#clientes`} /></td>
                     {MODULES.map((m) => {
                       const [label, cls] = cell(sub, access, offers, m.key);
                       const special = offers[m.key].offered ? overrideOf(sub, m.key).price : null;

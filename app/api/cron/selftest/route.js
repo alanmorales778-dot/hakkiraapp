@@ -40,7 +40,7 @@ async function run(request) {
   // Se busca el link a «Crear cuenta», no un título: los textos de venta cambian seguido y no son una falla.
   await check('landing', page('/', 'href="/registro'));
   await check('login', page('/login', 'Hola de nuevo'));
-  await check('registro', page('/registro', 'Probá 14 días gratis'));
+  await check('registro', page('/registro', 'gratis</h1>'));
   // Los legales se separaron en /terminos y /privacidad (la ley de datos personales está en privacidad).
   await check('legales', page('/legal', '/privacidad'));
   await check('privacidad', page('/privacidad', 'Ley N° 25.326'));

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Logo from './logo';
+import { daysText } from '@/lib/format';
 
 const NOTIS = [
   { t: 'Nuevo pedido', b: 'Torta Rogel para el sábado · $ 38.000', h: 'ahora' },
@@ -10,7 +11,7 @@ const NOTIS = [
   { t: 'Mañana', b: '3 entregas y $ 57.000 para cobrar', h: '8:00' },
 ];
 
-export function AuthShell({ children }) {
+export function AuthShell({ children, trialDays = null }) {
   return (
     <div className="auth">
       <aside className="auth-side">
@@ -28,7 +29,7 @@ export function AuthShell({ children }) {
             ))}
           </ul>
         </div>
-        <p className="foot">14 días gratis con todo incluido · Sin tarjeta · Sin comisión por venta</p>
+        <p className="foot">{trialDays ? `${daysText(trialDays)} gratis` : 'Prueba gratis'} con todo incluido · Sin tarjeta · Sin comisión por venta</p>
       </aside>
       <main className="auth-main">
         <div className="auth-box">{children}</div>

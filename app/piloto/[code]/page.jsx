@@ -35,7 +35,7 @@ export default async function Piloto({ params }) {
           <h1 className="disp">Invitación no disponible</h1>
           <p style={{ color: 'var(--ink-2)' }}>{problem}</p>
           <div className="row" style={{ marginTop: 16 }}>
-            <Link href="/registro" className="btn">Probar 14 días gratis</Link>
+            <Link href="/registro" className="btn">Probar gratis</Link>
             <Link href="/login" className="btn secondary">Ingresar</Link>
           </div>
         </div>
