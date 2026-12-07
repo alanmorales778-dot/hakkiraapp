@@ -15,6 +15,8 @@ export default async function Productos({ searchParams }) {
   const sp = await searchParams;
   const { supabase, bakery, access } = await requireBakery();
   const T = rubroOf(bakery);
+  // Ejemplos del rubro para los campos del alta (antes decía «Torta de chocolate» en todos los rubros).
+  const ex = T.sample?.productos?.[0] || [];
   const { data: rawProducts } = await supabase.from('products').select('*').eq('bakery_id', bakery.id).not('sheet_row', 'is', null).order('sheet_row');
   const [reserved, live] = await Promise.all([reservedByProduct(createAdmin(), bakery.id), liveCosts(supabase, bakery)]);
   // Costo calculado con los precios de hoy (igual que en Costos e inflación y Rentabilidad).
@@ -43,13 +45,13 @@ export default async function Productos({ searchParams }) {
           <summary><h2>Agregar {T.item}</h2></summary>
           <form action={createProduct} style={{ marginTop: 12 }}>
             <div className="grid grid-3" style={{ gap: 8 }}>
-              <div className="field"><label>Nombre</label><input name="name" required placeholder="Ej: Torta de chocolate 20 cm" /></div>
-              <div className="field"><label>Precio</label><input name="price" required inputMode="decimal" placeholder="Ej: 38000" /></div>
-              <div className="field"><label>Categoría</label><input name="category" placeholder="Ej: Tortas" list="categorias" /></div>
+              <div className="field"><label>Nombre</label><input name="name" required placeholder={`Ej: ${ex[1] || 'Torta de chocolate 20 cm'}`} /></div>
+              <div className="field"><label>Precio</label><input name="price" required inputMode="decimal" placeholder={`Ej: ${ex[3] || 38000}`} /></div>
+              <div className="field"><label>Categoría</label><input name="category" placeholder={`Ej: ${ex[2] || 'Tortas'}`} list="categorias" /></div>
             </div>
             <datalist id="categorias">{[...new Set(products.map((p) => p.category).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
             <div className="grid grid-2" style={{ gap: 8 }}>
-              <div className="field"><label>Descripción (opcional)</label><input name="description" placeholder="Qué incluye, porciones, tamaño" /></div>
+              <div className="field"><label>Descripción (opcional)</label><input name="description" placeholder={ex[7] ? `Ej: ${ex[7]}`.slice(0, 80) : 'Qué incluye, porciones, tamaño'} /></div>
               <div className="field"><label>Stock (vacío = a pedido)</label><input name="stock" inputMode="numeric" /></div>
             </div>
             <button className="btn">Agregar</button>

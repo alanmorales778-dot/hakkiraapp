@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import { saveTryon } from '../media-actions';
 import { useUploader } from './media-manager';
 
-// Saca el fondo de una foto del armazón de frente: toma el color de las esquinas como fondo y lo
-// vuelve transparente (también dentro de los cristales, así se ve la cara a través). Recorta lo que sobra.
+// Saca el fondo de una foto del armazón de frente. El fondo de una foto real casi nunca es parejo
+// (degradé de luz, sombra abajo), así que se calcula como un degradé entre las 4 esquinas y cada
+// punto se compara con el fondo que le toca. Las sombras grises se toman como fondo. Lo que queda
+// del color del fondo (también dentro de los cristales) se vuelve transparente. Recorta lo que sobra.
 export async function cutoutFrame(file) {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
@@ -18,22 +20,36 @@ export async function cutoutFrame(file) {
   ctx.drawImage(bitmap, 0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
   const d = img.data;
-  // Color de fondo: promedio de las 4 esquinas (bloques de 12 px).
-  let r = 0, g = 0, b = 0, n = 0;
-  for (const [x0, y0] of [[0, 0], [w - 12, 0], [0, h - 12], [w - 12, h - 12]]) {
-    for (let y = y0; y < y0 + 12; y++) for (let x = x0; x < x0 + 12; x++) {
+  // Color de cada esquina: promedio de un bloque del 5 % del lado.
+  const B = Math.max(8, Math.round(Math.min(w, h) * 0.05));
+  const corner = (x0, y0) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y < y0 + B; y++) for (let x = x0; x < x0 + B; x++) {
       const k = (y * w + x) * 4; r += d[k]; g += d[k + 1]; b += d[k + 2]; n++;
     }
-  }
-  r /= n; g /= n; b /= n;
-  const HARD = 38, SOFT = 78;
+    return [r / n, g / n, b / n];
+  };
+  const tl = corner(0, 0), tr = corner(w - B, 0), bl = corner(0, h - B), br = corner(w - B, h - B);
+  const HARD = 30, SOFT = 70;
   let minX = w, minY = h, maxX = 0, maxY = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const k = (y * w + x) * 4;
-    const dist = Math.hypot(d[k] - r, d[k + 1] - g, d[k + 2] - b);
-    let a = dist <= HARD ? 0 : dist >= SOFT ? 255 : Math.round(((dist - HARD) / (SOFT - HARD)) * 255);
-    d[k + 3] = a;
-    if (a > 60) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  for (let y = 0; y < h; y++) {
+    const v = y / (h - 1);
+    for (let x = 0; x < w; x++) {
+      const u = x / (w - 1);
+      const k = (y * w + x) * 4;
+      const bg0 = (1 - u) * (1 - v) * tl[0] + u * (1 - v) * tr[0] + (1 - u) * v * bl[0] + u * v * br[0];
+      const bg1 = (1 - u) * (1 - v) * tl[1] + u * (1 - v) * tr[1] + (1 - u) * v * bl[1] + u * v * br[1];
+      const bg2 = (1 - u) * (1 - v) * tl[2] + u * (1 - v) * tr[2] + (1 - u) * v * bl[2] + u * v * br[2];
+      const dist = Math.hypot(d[k] - bg0, d[k + 1] - bg1, d[k + 2] - bg2);
+      // Sombra: más oscura que el fondo pero gris (sin color).
+      const lum = (d[k] + d[k + 1] + d[k + 2]) / 3, bgl = (bg0 + bg1 + bg2) / 3;
+      const sat = Math.max(d[k], d[k + 1], d[k + 2]) - Math.min(d[k], d[k + 1], d[k + 2]);
+      const shadow = lum < bgl && lum > bgl * 0.55 && sat < 14 ? (bgl - lum) * 0.9 : 0;
+      const eff = Math.max(0, dist - shadow);
+      const a = eff <= HARD ? 0 : eff >= SOFT ? 255 : Math.round(((eff - HARD) / (SOFT - HARD)) * 255);
+      d[k + 3] = a;
+      if (a > 160) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
   }
   if (maxX <= minX || maxY <= minY) throw new Error('No encontramos el armazón en la foto. Sacala sobre un fondo liso y que se vea entero.');
   const coverage = ((maxX - minX) * (maxY - minY)) / (w * h);
