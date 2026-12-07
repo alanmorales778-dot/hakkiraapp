@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // Probador virtual de anteojos: la cámara del celular detecta la cara (MediaPipe, corre en el
 // teléfono; la imagen no se manda a ningún lado) y dibuja el armazón sobre los ojos.
@@ -220,7 +221,8 @@ export default function Tryon({ frames, initialId }) {
         <button type="button" className="tryon-alt" onClick={() => fileIn.current?.click()}>o con una selfie</button>
         <input ref={fileIn} type="file" accept="image/*" hidden onChange={(e) => usePhoto(e.target.files?.[0])} />
       </div>
-      {open && (
+      {/* Se dibuja en <body>: dentro de la ficha del producto quedaba debajo del formulario del pedido. */}
+      {open && createPortal(
         <div className="tryon" role="dialog" aria-modal="true" aria-label="Probador virtual">
           <div className="tryon-stage">
             <video ref={video} playsInline muted className="tryon-video" />
@@ -251,7 +253,8 @@ export default function Tryon({ frames, initialId }) {
             </div>
             <p className="tryon-privacy">La imagen queda en tu celular: no se guarda ni se envía.</p>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

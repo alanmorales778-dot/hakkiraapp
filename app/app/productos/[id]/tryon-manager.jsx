@@ -54,13 +54,62 @@ export async function cutoutFrame(file) {
   if (maxX <= minX || maxY <= minY) throw new Error('No encontramos el armazón en la foto. Sacala sobre un fondo liso y que se vea entero.');
   const coverage = ((maxX - minX) * (maxY - minY)) / (w * h);
   if (coverage > 0.97) throw new Error('El fondo no es liso. Sacá la foto sobre una hoja blanca, sin sombras fuertes.');
+
+  // Reflejo o sombra sobre la mesa: piezas sueltas que quedan enteras por debajo del armazón.
+  // Se arma un mapa chico (1 de cada 3 px) con lo bien opaco y se busca la pieza más grande.
+  const S = 3, gw = Math.ceil(w / S), gh = Math.ceil(h / S);
+  const cell = new Int32Array(gw * gh).fill(-1);
+  const solid = (gx, gy) => d[(Math.min(h - 1, gy * S + 1) * w + Math.min(w - 1, gx * S + 1)) * 4 + 3] > 200;
+  const parts = [];
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    if (cell[gy * gw + gx] !== -1 || !solid(gx, gy)) continue;
+    const id = parts.length, part = { n: 0, minY: gy }, stack = [gy * gw + gx];
+    cell[gy * gw + gx] = id;
+    while (stack.length) {
+      const q = stack.pop(), qx = q % gw, qy = (q - qx) / gw;
+      part.n++; if (qy < part.minY) part.minY = qy;
+      for (const [nx, ny] of [[qx + 1, qy], [qx - 1, qy], [qx, qy + 1], [qx, qy - 1], [qx + 1, qy + 1], [qx - 1, qy - 1], [qx + 1, qy - 1], [qx - 1, qy + 1]]) {
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const nq = ny * gw + nx;
+        if (cell[nq] === -1 && solid(nx, ny)) { cell[nq] = id; stack.push(nq); }
+      }
+    }
+    parts.push(part);
+  }
+  const main = parts.reduce((m, q) => (!m || q.n > m.n ? q : m), null);
+  if (main) {
+    let mainMaxY = 0;
+    for (let i = 0; i < cell.length; i++) if (cell[i] >= 0 && parts[cell[i]] === main) mainMaxY = Math.max(mainMaxY, Math.floor(i / gw));
+    const lowCut = (mainMaxY + 1) * S;
+    // Debajo del armazón solo se borra lo que está separado (las piezas que tocan el armazón quedan).
+    for (let y = lowCut; y < h; y++) for (let x = 0; x < w; x++) {
+      const id = cell[Math.min(gh - 1, Math.floor(y / S)) * gw + Math.min(gw - 1, Math.floor(x / S))];
+      if (id < 0 || parts[id] !== main) d[(y * w + x) * 4 + 3] = 0;
+    }
+    maxY = Math.min(maxY, lowCut + S);
+  }
+
+  // Altura de los ojos: el medio del frente del armazón, medido sin las puntas (22–78 % del ancho),
+  // así las patillas levantadas no lo suben. El probador pone esa línea a la altura de los ojos.
+  const fw = maxX - minX;
+  let fTop = h, fBot = 0;
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = Math.round(minX + fw * 0.22); x <= minX + fw * 0.78; x += 2) {
+      if (d[(y * w + x) * 4 + 3] > 160) { if (y < fTop) fTop = y; if (y > fBot) fBot = y; break; }
+    }
+  }
+  const eyeY = fBot > fTop ? (fTop + fBot) / 2 : (minY + maxY) / 2;
+
   ctx.putImageData(img, 0, 0);
   const pad = 6;
   const cx = Math.max(0, minX - pad), cy = Math.max(0, minY - pad);
   const cw = Math.min(w - cx, maxX - minX + pad * 2), ch = Math.min(h - cy, maxY - minY + pad * 2);
+  const eye = eyeY - cy;
+  const top = Math.max(0, Math.round((ch - eye) * (0.47 / 0.53) - eye));
+  const bottom = Math.max(0, Math.round(eye / 0.47 - ch - top));
   const out = document.createElement('canvas');
-  out.width = cw; out.height = ch;
-  out.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
+  out.width = cw; out.height = ch + top + bottom;
+  out.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, top, cw, ch);
   const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
   return new File([blob], 'armazon.png', { type: 'image/png' });
 }
