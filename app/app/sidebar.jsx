@@ -33,10 +33,10 @@ const MKT_LINKS = [
 ];
 const ASST_LINK = ['/app/asistente', 'Asistente IA', 'asistente'];
 const RADAR_LINK = ['/app/asistente/radar', 'Radar de oportunidades', 'radar'];
-// Con la Base se ven los agentes que usa o puede contratar (si no están contratados, muestran cómo activarlos).
-// t.show sale de Admin → Módulos y precios: lo que está oculto para el negocio no aparece en el menú.
+// En el menú solo aparece lo que el negocio puede usar hoy (su plan o la prueba gratis).
+// Lo que no tiene contratado se ofrece desde Plan, no desde el menú.
 // Solo agentes (sin la Base): solo los que contrató.
-const AGENTS = (t) => ['Agentes IA', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : []), ...(t.radar ? [RADAR_LINK] : [])] : [...(t.show.marketing ? MKT_LINKS : []), ...(t.show.assistant ? [ASST_LINK] : []), ...(t.show.radar ? [RADAR_LINK] : [])]];
+const AGENTS = (t) => ['Vender más', t.agentsOnly ? [...(t.marketing ? MKT_LINKS : []), ...(t.assistant ? [ASST_LINK] : []), ...(t.radar ? [RADAR_LINK] : [])] : [...(t.show.marketing ? MKT_LINKS : []), ...(t.show.assistant ? [ASST_LINK] : []), ...(t.show.radar ? [RADAR_LINK] : [])]];
 
 const groups = (t) => (t.agentsOnly ? [
   AGENTS(t),

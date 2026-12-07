@@ -45,7 +45,7 @@ export default async function AppLayout({ children }) {
     isPilot = !!pp && pp.status !== 'abandonado';
   } catch {}
   const showFeedback = isPilot || bakery.is_test;
-  const terms = { items: T.items, insumos: T.insumos, workMode: T.workMode, orders: T.orders, order: T.order, prodTitle: T.prodTitle, recurring: access.recurring, agentsOnly: access.agentsOnly, marketing: access.marketing, assistant: access.assistant || access.whatsapp, radar: access.radar, show: { costs: access.show.costs, marketing: access.show.marketing, assistant: access.show.asistente || access.whatsapp, radar: access.show.radar }, recetas: T.key === 'cocina' ? 'Recetas' : 'Fichas de costo' };
+  const terms = { items: T.items, insumos: T.insumos, workMode: T.workMode, orders: T.orders, order: T.order, prodTitle: T.prodTitle, recurring: access.recurring, agentsOnly: access.agentsOnly, marketing: access.marketing, assistant: access.assistant || access.whatsapp, radar: access.radar, show: { costs: access.costs, marketing: access.marketing, assistant: access.assistant || access.whatsapp, radar: access.radar }, recetas: T.key === 'cocina' ? 'Recetas' : 'Fichas de costo' };
 
   return (
     <>
@@ -65,7 +65,7 @@ export default async function AppLayout({ children }) {
               Mi catálogo
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
             </a>}
-            {!access.agentsOnly && access.show.costs && <Link className="btn dark small hide-mobile" href="/cocina">
+            {!access.agentsOnly && access.costs && <Link className="btn dark small hide-mobile" href="/cocina">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V21H6z" /><path d="M6 17h12" /></svg>
               {T.workMode}
             </Link>}
