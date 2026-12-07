@@ -226,7 +226,16 @@ export default function Tryon({ frames, initialId }) {
         <div className="tryon" role="dialog" aria-modal="true" aria-label="Probador virtual">
           <div className="tryon-stage">
             <video ref={video} playsInline muted className="tryon-video" />
-            <canvas ref={canvas} className="tryon-canvas" />
+            <canvas ref={canvas} className={`tryon-canvas ${state === 'live' ? 'cover' : ''}`} />
+            <div className="tryon-top">
+              <div className="tryon-title">
+                <strong>{frames[sel].name}</strong>
+                {frames[sel].price && <span>{frames[sel].price}</span>}
+              </div>
+              <button type="button" className="tryon-x" onClick={close} aria-label="Cerrar el probador">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
             {state === 'loading' && <p className="tryon-note">Preparando el probador…</p>}
             {state === 'live' && !face && <p className="tryon-hint">Mirá de frente a la cámara</p>}
             {(state === 'error' || msg) && state !== 'loading' && (
@@ -238,20 +247,31 @@ export default function Tryon({ frames, initialId }) {
           </div>
           <div className="tryon-bar">
             {frames.length > 1 && (
-              <div className="tryon-frames">
+              <div className="tryon-frames" role="list">
                 {frames.map((f, k) => (
-                  <button key={f.id} type="button" className={k === sel ? 'on' : ''} onClick={() => setSel(k)} aria-label={`Probar ${f.name}`} title={f.name}>
-                    <img src={f.url} alt="" />
+                  <button key={f.id} type="button" role="listitem" className={k === sel ? 'on' : ''} onClick={() => setSel(k)} aria-label={`Probar ${f.name}`} aria-pressed={k === sel}>
+                    <span className="tf-img"><img src={f.url} alt="" /></span>
+                    <span className="tf-name">{f.name}</span>
                   </button>
                 ))}
               </div>
             )}
-            <p className="tryon-name">{frames[sel].name}</p>
             <div className="tryon-actions">
-              <button type="button" className="btn secondary" onClick={close}>Cerrar</button>
-              <button type="button" className="btn" onClick={snap} disabled={!(state === 'live' || state === 'photo')}>Sacar foto</button>
+              <button type="button" className="tryon-snap" onClick={snap} disabled={!(state === 'live' || state === 'photo')} aria-label="Guardar la foto">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+              </button>
+              {frames[sel].href ? (
+                <a className="btn tryon-want" href={frames[sel].href} onClick={close}>Quiero estos{frames[sel].price ? ` · ${frames[sel].price}` : ''}</a>
+              ) : (
+                <button type="button" className="btn tryon-want" onClick={close}>Listo</button>
+              )}
             </div>
-            <p className="tryon-privacy">La imagen queda en tu celular: no se guarda ni se envía.</p>
+            <div className="tryon-foot">
+              {state === 'photo'
+                ? <button type="button" className="tryon-link" onClick={start}>Usar la cámara</button>
+                : <button type="button" className="tryon-link" onClick={() => fileIn.current?.click()}>Usar una selfie</button>}
+              <span>La imagen queda en tu celular: no se guarda ni se envía.</span>
+            </div>
           </div>
         </div>,
         document.body,

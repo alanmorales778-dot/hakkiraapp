@@ -7,7 +7,7 @@ import { createAdmin } from '@/lib/supabase';
 import { moduleAccess } from '@/lib/modules';
 import { getCatalog } from '@/lib/plan-catalog';
 import { availableDates, reservedByProduct } from '@/lib/orders';
-import { money, dateLabel, WEEKDAYS } from '@/lib/format';
+import { money, dateLabel, WEEKDAYS, todayAR, addDays } from '@/lib/format';
 import { placeOrder, placeSubscription } from './actions';
 import { turnstileSiteKey } from '@/lib/antispam';
 import { QtyPicker, FulfillmentFields, FormMemory, PhotoField } from './order-helpers';
@@ -201,7 +201,7 @@ export default async function Catalogo({ params, searchParams }) {
                 {selected.description && <p className="muted">{selected.description}</p>}
                 {selected.tryon_url && (
                   <Tryon
-                    frames={[selected, ...products.filter((p) => p.tryon_url && p.id !== selected.id)].map((p) => ({ id: p.id, name: p.name, url: p.tryon_url }))}
+                    frames={[selected, ...products.filter((p) => p.tryon_url && p.id !== selected.id)].map((p) => ({ id: p.id, name: p.name, url: p.tryon_url, price: money(p.price), href: `/c/${slug}?p=${p.id}#pedir` }))}
                     initialId={selected.id}
                   />
                 )}
@@ -214,7 +214,7 @@ export default async function Catalogo({ params, searchParams }) {
               </div>
             </div>
 
-            <div className="card order-card">
+            <div className="card order-card" id="pedir">
               {sp.error && <div className="alert bad">{sp.error}</div>}
               {subMode ? (
                 <>
@@ -279,10 +279,16 @@ export default async function Catalogo({ params, searchParams }) {
                       <div className="ostep">
                         <h3 className="ostep-t"><span>{groups.length ? 2 : 1}</span>{L.when}</h3>
                         <DateSlotPicker
-                          dates={dates.map((d) => { const [wd, dm] = dateLabel(d.date).split(' '); return { ...d, wd, dm, dn: dm.split('/')[0] }; })}
+                          dates={dates.map((d) => {
+                            const [wd, dm] = dateLabel(d.date).split(' ');
+                            // «Hoy» y «Mañana» en vez del día de la semana: así nadie piensa que la fecha está mal.
+                            const rel = d.date === todayAR() ? 'Hoy' : d.date === addDays(todayAR(), 1) ? 'Mañana' : wd;
+                            return { ...d, wd: rel, dm, dn: dm.split('/')[0] };
+                          })}
                           allSlots={bakery.slots || []}
                           perSlot={!!bakery.slot_capacity}
                           title="Día"
+                          note={bakery.min_days_ahead > 0 ? `se pide con ${bakery.min_days_ahead === 1 ? '1 día' : `${bakery.min_days_ahead} días`} de anticipación` : 'solo ves días con lugar'}
                         />
                         <DeliveryFields bakery={bakery} noSlots part="where" />
                       </div>
