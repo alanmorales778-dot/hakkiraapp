@@ -12,7 +12,6 @@ import { placeOrder, placeSubscription } from './actions';
 import { turnstileSiteKey } from '@/lib/antispam';
 import { QtyPicker, FulfillmentFields, FormMemory, PhotoField } from './order-helpers';
 import MediaGallery from './media-gallery';
-import Tryon from './tryon';
 import ShareButton from './share-button';
 import AssistantChat from './assistant-chat';
 import { loadSettings, defaultGreeting, starterSuggestions } from '@/lib/assistant';
@@ -199,12 +198,6 @@ export default async function Catalogo({ params, searchParams }) {
                 <h2>{selected.name}</h2>
                 <div className="price">{money(selected.price)}{groups.some((g) => g.choices.some((c) => c.delta)) ? <small className="muted" style={{ fontSize: 14 }}> base</small> : null}</div>
                 {selected.description && <p className="muted">{selected.description}</p>}
-                {selected.tryon_url && (
-                  <Tryon
-                    frames={[selected, ...products.filter((p) => p.tryon_url && p.id !== selected.id)].map((p) => ({ id: p.id, name: p.name, url: p.tryon_url, price: money(p.price), href: `/c/${slug}?p=${p.id}#pedir` }))}
-                    initialId={selected.id}
-                  />
-                )}
                 {selected.allow_subscription && access.recurring && (
                   <div className="row" style={{ marginTop: 8 }}>
                     <Link className={`btn small ${subMode ? 'secondary' : ''}`} href={`/c/${slug}?p=${selected.id}`}>Pedido único</Link>
@@ -344,7 +337,7 @@ export default async function Catalogo({ params, searchParams }) {
                     const cover = m.find((x) => x.kind === 'image');
                     const hasVideo = m.some((x) => x.kind === 'video');
                     const nImg = m.filter((x) => x.kind === 'image').length;
-                    const tag = p.tryon_url ? 'Probátelos' : hasVideo ? '▶ Video' : nImg > 1 ? `${nImg} fotos` : null;
+                    const tag = hasVideo ? '▶ Video' : nImg > 1 ? `${nImg} fotos` : null;
                     const href = `/c/${slug}?p=${p.id}`;
                     if (asList) {
                       return (

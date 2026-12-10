@@ -15,7 +15,7 @@ const BUCKET = 'productos';
 async function ownProduct(id) {
   const { bakery } = await requireBakery();
   const admin = createAdmin();
-  const { data: product } = await admin.from('products').select('id,gallery,photo_url,tryon_url').eq('id', String(id || '')).eq('bakery_id', bakery.id).maybeSingle();
+  const { data: product } = await admin.from('products').select('id,gallery,photo_url').eq('id', String(id || '')).eq('bakery_id', bakery.id).maybeSingle();
   if (!product) throw new Error('No encontramos ese producto.');
   return { bakery, admin, product, gallery: Array.isArray(product.gallery) ? product.gallery : [] };
 }
@@ -35,15 +35,15 @@ function refresh(bakery, id) {
   revalidatePath(`/c/${bakery.slug}`);
 }
 
-// Pide un link para subir un archivo. kind: image | video | tryon
+// Pide un link para subir un archivo. kind: image | video
 export async function signMediaUpload(productId, kind, ext) {
   try {
     const { bakery, admin, product, gallery } = await ownProduct(productId);
     const e = String(ext || '').toLowerCase().replace('jpeg', 'jpg').replace('quicktime', 'mov');
-    const allowed = kind === 'tryon' ? ['png'] : EXT[kind];
+    const allowed = EXT[kind];
     if (!allowed || !allowed.includes(e)) return { error: kind === 'video' ? 'El video tiene que ser MP4, MOV o WEBM.' : 'La foto tiene que ser JPG, PNG o WEBP.' };
-    if (kind !== 'tryon' && gallery.length >= MAX_ITEMS) return { error: `Llegaste al máximo de ${MAX_ITEMS} fotos y videos. Borrá alguno para subir otro.` };
-    const path = `${bakery.id}/${product.id}-${kind === 'tryon' ? 'probador' : 'g'}-${crypto.randomBytes(6).toString('hex')}.${e}`;
+    if (gallery.length >= MAX_ITEMS) return { error: `Llegaste al máximo de ${MAX_ITEMS} fotos y videos. Borrá alguno para subir otro.` };
+    const path = `${bakery.id}/${product.id}-g-${crypto.randomBytes(6).toString('hex')}.${e}`;
     const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
     if (error || !data) return { error: 'No se pudo preparar la subida. Probá de nuevo.' };
     return { path, token: data.token };
@@ -109,22 +109,6 @@ export async function arrangeMedia(productId, url, action) {
     }
     patch.gallery = next;
     await admin.from('products').update(patch).eq('id', product.id);
-    refresh(bakery, product.id);
-    return { ok: true };
-  } catch (err) {
-    return { error: err.message };
-  }
-}
-
-// Probador virtual: guarda (o quita) la imagen del armazón sin fondo.
-export async function saveTryon(productId, path) {
-  try {
-    const { bakery, admin, product } = await ownProduct(productId);
-    if (path && !String(path).startsWith(`${bakery.id}/${product.id}-probador-`)) return { error: 'Archivo no válido.' };
-    const url = path ? publicUrl(admin, path) : null;
-    await admin.from('products').update({ tryon_url: url }).eq('id', product.id);
-    const old = pathOf(product.tryon_url);
-    if (old && old.startsWith(`${bakery.id}/`)) await admin.storage.from(BUCKET).remove([old]);
     refresh(bakery, product.id);
     return { ok: true };
   } catch (err) {

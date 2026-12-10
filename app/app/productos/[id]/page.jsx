@@ -8,7 +8,6 @@ import { formatOptionsText } from '@/lib/options';
 import { Flash, Locked } from '../../ui';
 import PhotoPicker from '../../photo-picker';
 import MediaManager from './media-manager';
-import TryonManager from './tryon-manager';
 import { money, pct } from '@/lib/format';
 import { currentMargin, suggestedPrice } from '@/lib/costs';
 import { hasRecipeAI } from '@/lib/recipes';
@@ -98,12 +97,6 @@ export default async function Receta({ params, searchParams }) {
         </div>
         <div className="media-sep" />
         <MediaManager productId={product.id} items={Array.isArray(product.gallery) ? product.gallery : []} cover={product.photo_url} title={T.media.title} hint={T.media.hint} />
-        {T.key === 'optica' && (
-          <>
-            <div className="media-sep" />
-            <TryonManager productId={product.id} current={product.tryon_url} />
-          </>
-        )}
       </div>
 
       <div className="card" id="receta">
