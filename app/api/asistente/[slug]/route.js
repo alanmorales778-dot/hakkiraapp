@@ -67,7 +67,8 @@ export async function GET(req, { params }) {
 // El cliente tocó «Confirmar pedido»: se valida todo de nuevo y se crea el pedido real.
 async function confirmOrder(admin, bakery, access, conv, slug, attr = null) {
   if (!access.base) return json({ error: 'no_orders' }, 403);
-  if (conv.order_id) return json({ error: 'ya_pedido' }, 409);
+  // Se puede hacer más de un pedido en la misma charla: lo que se confirma es el pedido que está armado.
+  if (!conv.order_draft && conv.order_id) return json({ error: 'ya_pedido' }, 409);
   const r = await confirmDraftOrder(admin, bakery, access, conv, { attr });
   return json({ messages: publicMessages([r.message]), ...(r.order ? { order: { statusUrl: r.statusUrl, payUrl: r.payUrl } } : {}) });
 }

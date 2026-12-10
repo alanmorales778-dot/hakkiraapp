@@ -288,8 +288,11 @@ export default function AssistantChat({ slug, botName, bizName, logoUrl, greetin
   const lastAi = [...msgs].reverse().find((m) => m.role !== 'cliente');
   const chips = !msgs.length ? starters : (lastAi && msgs[msgs.length - 1] === lastAi ? lastAi.suggestions || [] : []);
   const productHref = (id) => `/c/${slug}?p=${id}`;
-  const ordered = msgs.some((m) => m.orderDone);
-  const lastCardId = [...msgs].reverse().find((m) => m.orderCard)?.id;
+  // Se puede pedir más de una vez en la misma charla: la tarjeta queda cerrada solo si ya hay un pedido
+  // confirmado DESPUÉS de ella.
+  const lastCardIdx = msgs.map((m) => !!m.orderCard).lastIndexOf(true);
+  const lastCardId = lastCardIdx >= 0 ? msgs[lastCardIdx].id : undefined;
+  const ordered = lastCardIdx >= 0 && msgs.slice(lastCardIdx + 1).some((m) => m.orderDone);
   const sec = rec ? Math.min(rec.seconds, MAX_SECONDS) : 0;
 
   const panel = (

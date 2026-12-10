@@ -5,7 +5,7 @@ import { syncBakery } from '@/lib/sheets';
 import { safeEqual } from '@/lib/crypto';
 import { generateRecurringOrders, refreshPendingSubscriptions } from '@/lib/recurring';
 import { reportError, heartbeat } from '@/lib/alerts';
-import { sendMorningDigests, sendTrialNotices } from '@/lib/digest';
+import { sendMorningDigests, sendTrialNotices, sendActivationNudges } from '@/lib/digest';
 import { publishDue, refreshSocialTokens } from '@/lib/social-publish';
 import { runMarketingBrain } from '@/lib/marketing-brain';
 import { notify } from '@/lib/notifications';
@@ -53,6 +53,14 @@ async function run(request) {
   } catch (e) {
     failures.push('fin-prueba');
     await reportError('cron:fin-prueba', e);
+  }
+
+  // Mails de arranque: «cargá tus productos» y «compartí tu link» a quien quedó trabado en el alta.
+  try {
+    await sendActivationNudges(admin);
+  } catch (e) {
+    failures.push('arranque');
+    await reportError('cron:arranque', e);
   }
 
   // Marketing IA: publicar en Instagram lo aprobado cuya hora llegó y renovar permisos por vencer.
