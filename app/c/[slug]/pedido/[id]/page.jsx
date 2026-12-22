@@ -1,3 +1,5 @@
+import { wholeOrder, linesOf } from '@/lib/groups';
+import { ClearCart } from '../../cart';
 import { rubroOf, mapsUrl } from '@/lib/rubros';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -67,12 +69,15 @@ export default async function PedidoEstado({ params, searchParams }) {
       const pay = await getPayment(decrypt(bakery.mp_access_token_enc), paymentId);
       const [refId, kind] = String(pay.external_reference || '').split(':');
       if (pay.status === 'approved' && refId === order.id) {
-        if (kind === 'saldo') order = (await markBalancePaid(admin, order.id)) || order;
-        else if (order.status !== 'confirmado') order = (await confirmPaidOrder(admin, order.id, pay.id, pay.transaction_amount)) || order;
+        if (kind === 'saldo') await markBalancePaid(admin, order.id);
+        else if (order.status !== 'confirmado') await confirmPaidOrder(admin, order.id, pay.id, pay.transaction_amount);
+        ({ data: order } = await admin.from('orders').select('*').eq('id', order.id).single());
       }
     } catch {}
   }
 
+  // Con varios productos se muestra el pedido completo.
+  order = await wholeOrder(admin, order);
   const pendingValid = order.status === 'pendiente_sena' && isHolding(order);
   const due = balanceDue(order);
   const maps = mapsUrl(bakery.pickup_address);
@@ -92,6 +97,7 @@ export default async function PedidoEstado({ params, searchParams }) {
   );
   return (
     <main className="narrow">
+      <ClearCart slug={slug} orderId={order.id} />
       <Link href={`/c/${slug}`} className="logo">{bakery.name}</Link>
       <div className="card" style={{ marginTop: 20 }}>
         {sp.error && <div className="alert bad">{sp.error}</div>}
@@ -118,8 +124,12 @@ export default async function PedidoEstado({ params, searchParams }) {
         </div>
         <h2 style={{ marginTop: 16 }}>Detalle</h2>
         <p>
-          {order.quantity > 1 ? `${order.quantity} × ` : ''}{order.product_name}<br />
-          {order.options?.length > 0 && <><small>{optionsSummary(order.options)}</small><br /></>}
+          {linesOf(order).map((l) => (
+            <span key={l.id}>
+              {l.quantity > 1 || order._lines ? `${l.quantity} × ` : ''}{l.product_name}{order._lines ? <span className="muted"> · {money(Number(l.unit_price ?? 0) * l.quantity)}</span> : null}<br />
+              {l.options?.length > 0 && <><small>{optionsSummary(l.options)}</small><br /></>}
+            </span>
+          ))}
           {order.dedication && <><small>{T.note1.label}: «{order.dedication}»</small><br /></>}
           {order.allergies && <><small>{T.note2.label}: {order.allergies}</small><br /></>}
           {order.fulfillment === 'envio' ? `${T.envio}: ${order.address}` : `${T.retiro}${bakery.pickup_address ? ` · ${bakery.pickup_address}` : ' · te confirmamos la dirección por WhatsApp'}`}<br />

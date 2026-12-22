@@ -1556,3 +1556,28 @@ input.switch:focus-visible { box-shadow: var(--ring); }
 .adm-mods select { width: auto; min-width: 190px; }
 .adm-mods td { vertical-align: middle; }
 .adm-mods td small { color: var(--muted); font-size: 12px; }
+
+/* ---------- Carrito del link ---------- */
+form[data-cart=on] .solo { display: none; }
+.add-cart { display: grid; gap: 10px; margin: 4px 0 14px; }
+.cart-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 35%); display: flex; justify-content: center; }
+.cart-bar .btn { max-width: 560px; justify-content: space-between; padding: 0 20px; }
+body:has(.cart-bar) .asst-fab, body:has(.cart-bar) .wa-float { bottom: calc(84px + env(safe-area-inset-bottom)); }
+body:has(.cart-bar) .shop-foot { padding-bottom: 96px; }
+.cart-page { max-width: 620px; margin: 0 auto; }
+.cart-lines { list-style: none; margin: 14px 0 18px; padding: 0; }
+.cart-lines li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cart-l-main { display: grid; gap: 4px; min-width: 0; }
+.cart-qty { display: inline-flex; align-items: center; gap: 12px; margin-top: 4px; }
+.cart-qty .btn { min-width: 44px; padding: 0; font-size: 18px; }
+
+/* ---------- Pasar un chat / cargar pedido ---------- */
+.chat-drop { width: 100%; display: grid; gap: 4px; justify-items: center; padding: 28px 16px; border: 2px dashed var(--line-strong); border-radius: var(--radius); background: var(--bg); font: inherit; color: var(--ink); cursor: pointer; }
+.chat-drop:hover { border-color: var(--brand); }
+.chat-drop:focus-visible { outline: none; box-shadow: var(--ring); }
+.chat-files { list-style: none; margin: 10px 0 0; padding: 0; font-size: 14px; }
+.chat-files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; }
+.draft-lines { display: grid; gap: 12px; justify-items: start; }
+.draft-line { width: 100%; padding: 12px 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.draft-row { display: flex; gap: 10px; align-items: flex-end; }
+.draft-row > .btn { margin-bottom: 14px; }

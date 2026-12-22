@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdmin } from '@/lib/supabase';
 import { buildCalendar, calendarRange, CAL_STATUSES } from '@/lib/ics';
 import { reportError } from '@/lib/alerts';
+import { mergeGroups } from '@/lib/groups';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET(request, { params }) {
     const { from, to } = calendarRange();
     const { data: orders, error } = await admin
       .from('orders')
-      .select('id,date,slot,status,expires_at,fulfillment,address,quantity,product_name,customer_name,customer_phone,options,dedication,allergies,notes,total,deposit_amount,paid_at,balance_paid_at')
+      .select('id,group_id,date,slot,status,expires_at,fulfillment,address,quantity,product_name,customer_name,customer_phone,options,dedication,allergies,notes,total,deposit_amount,paid_at,balance_paid_at')
       .eq('bakery_id', bakery.id)
       .in('status', CAL_STATUSES)
       .gte('date', from)
@@ -38,7 +39,7 @@ export async function GET(request, { params }) {
       (o) => o.status !== 'pendiente_sena' || !o.expires_at || new Date(o.expires_at) > now,
     );
 
-    return new NextResponse(buildCalendar(bakery, visible), {
+    return new NextResponse(buildCalendar(bakery, mergeGroups(visible)), {
       headers: {
         'Content-Type': 'text/calendar; charset=utf-8',
         'Content-Disposition': 'inline; filename="pedidos.ics"',

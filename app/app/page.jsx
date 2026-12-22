@@ -1,3 +1,4 @@
+import { mergeGroups } from '@/lib/groups';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { loadRecipeItems } from '@/lib/recipes';
@@ -73,13 +74,13 @@ export default async function Agenda({ searchParams }) {
   ]);
   const { data: unpaid } = await supabase
     .from('orders')
-    .select('total,deposit_amount,paid_at,balance_paid_at')
+    .select('id,group_id,status,date,quantity,product_name,total,deposit_amount,paid_at,balance_paid_at')
     .eq('bakery_id', bakery.id)
     .in('status', ['confirmado', 'entregado'])
     .is('balance_paid_at', null)
     .lt('date', today)
     .limit(500);
-  const owed = (unpaid || []).map(balanceDue).filter((n) => n > 0);
+  const owed = mergeGroups(unpaid).map(balanceDue).filter((n) => n > 0);
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
   const { data: paidWeek } = await supabase.from('orders').select('deposit_amount').eq('bakery_id', bakery.id).gte('paid_at', weekAgo).is('deposit_refunded_at', null).limit(1000);
   const depositsWeek = (paidWeek || []).reduce((s, o) => s + Number(o.deposit_amount || 0), 0);
@@ -99,7 +100,8 @@ export default async function Agenda({ searchParams }) {
   const onboarding = bakery.onboarding_dismissed_at ? null : await onboardingSteps(supabase, bakery, access);
   const showOnboarding = onboarding && onboarding.done < onboarding.total;
   const now = new Date();
-  const active = (orders || []).filter((o) => o.status !== 'pendiente_sena' || isHolding(o, now));
+  const activeRows = (orders || []).filter((o) => o.status !== 'pendiente_sena' || isHolding(o, now)); // por producto: cupo y horarios
+  const active = mergeGroups(activeRows); // por pedido: lo que se muestra
   const blockedSet = new Set((blocked || []).map((b) => b.date));
   const underMin = access.costs ? (products || []).filter((p) => p.min_price && Number(p.price) < Number(p.min_price)) : [];
   const catalogUrl = `${appUrl()}/c/${bakery.slug}`;
@@ -112,14 +114,15 @@ export default async function Agenda({ searchParams }) {
   for (let i = 0; i < 14; i++) {
     const d = addDays(today, i);
     const dayOrders = active.filter((o) => o.date === d);
+    const dayRows = activeRows.filter((o) => o.date === d);
     const wd = weekdayOf(d);
     const dayRules = (rules || []).filter((r) => r.weekday === wd);
     const usage = dayRules.map((r) => ({
       label: r.category === '*' ? 'Total' : r.category,
       max: r.max_units,
-      used: dayOrders.filter((o) => o.status !== 'cancelado' && (r.category === '*' || o.category === r.category)).reduce((s, o) => s + o.quantity, 0),
+      used: dayRows.filter((o) => o.status !== 'cancelado' && (r.category === '*' || o.category === r.category)).reduce((s, o) => s + o.quantity, 0),
     }));
-    days.push({ d, dayOrders, usage });
+    days.push({ d, dayOrders, dayRows, usage });
   }
   const todayCap = days[0].usage.find((u) => u.label === 'Total') || days[0].usage[0] || null;
 
@@ -165,7 +168,7 @@ export default async function Agenda({ searchParams }) {
   const maxCount = Math.max(1, ...days.map((x) => x.dayOrders.length));
   const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   const loadSlots = bakery.slot_capacity && (bakery.slots || []).length > 0
-    ? slotLoad(bakery.slots, sel.dayOrders.filter((o) => o.status === 'entregado' || isHolding(o)))
+    ? slotLoad(bakery.slots, sel.dayRows.filter((o) => o.status === 'entregado' || isHolding(o)))
     : null;
 
   return (
@@ -219,6 +222,7 @@ export default async function Agenda({ searchParams }) {
             </div>
             <div className="hoy-actions">
               <CopyLink value={catalogUrl} label="Copiar mi link" />
+              <Link href="/app/pedidos/chat" className="btn secondary small">Pasar un chat</Link>
               <Link href="/app/pedidos?nuevo=1#nuevo" className="btn small hide-mobile">+ Cargar {T.order}</Link>
             </div>
           </header>
@@ -284,6 +288,9 @@ export default async function Agenda({ searchParams }) {
                             {o.customer_name}
                             <span className="tl-sep">{o.fulfillment === 'envio' ? `${T.envio}${o.address ? `: ${o.address}` : ''}` : T.retiro}</span>
                           </div>
+                          {o._lines?.some((l) => l.options?.length > 0) && (
+                            <div className="tl-note">{o._lines.filter((l) => l.options?.length > 0).map((l) => `${l.product_name}: ${optionsSummary(l.options)}`).join(' · ')}</div>
+                          )}
                           {(o.options?.length > 0 || o.dedication) && (
                             <div className="tl-note">
                               {o.options?.length > 0 && optionsSummary(o.options)}

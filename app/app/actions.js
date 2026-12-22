@@ -7,11 +7,14 @@ import { revalidatePath } from 'next/cache';
 import { getContext, requireBakery } from '@/lib/session';
 import { createAdmin, createClient } from '@/lib/supabase';
 import { encrypt } from '@/lib/crypto';
-import { slugify, parseNum, todayAR, pct } from '@/lib/format';
+import { slugify, parseNum, todayAR, pct, money as pesos } from '@/lib/format';
 import { syncBakery, recomputeCosts, pushStockToSheet, writeCells, EXAMPLE_INSUMOS, EXAMPLE_PRODUCTOS, EXAMPLE_RECIPES } from '@/lib/sheets';
 import { applyInsumos, applyProductos } from '@/lib/catalog';
-import { setOrderStatus, undoOrderStatus } from '@/lib/lifecycle';
-import { createOrder, capacityMap } from '@/lib/orders';
+import { setOrderStatus, undoOrderStatus, removeOrderLine } from '@/lib/lifecycle';
+import { createCartOrder, capacityMap } from '@/lib/orders';
+import { parseCart } from '@/lib/cart';
+import { readChat } from '@/lib/chat-order';
+import { idsOf } from '@/lib/groups';
 import { depositDeadline } from '@/lib/slots';
 import { upsertCustomer, normPhone } from '@/lib/customers';
 import { testToken, createPreapproval } from '@/lib/mp';
@@ -362,7 +365,7 @@ export async function changeOrderStatus(fd) {
         patch.no_show = true;
         patch.notes = `${prev.notes ? prev.notes + ' | ' : ''}No ${rubroOf(bakery).link.mode === 'turno' ? 'vino' : rubroOf(bakery).link.mode === 'visita' ? 'estaba' : 'lo retiró'}${prev.paid_at && Number(prev.deposit_amount) > 0 ? ' (la seña queda)' : ''}`.slice(0, 500);
       }
-      if (Object.keys(patch).length) await admin.from('orders').update(patch).eq('id', prev.id).eq('bakery_id', bakery.id);
+      if (Object.keys(patch).length) await admin.from('orders').update(patch).in('id', idsOf(prev)).eq('bakery_id', bakery.id);
     }
   } catch (e) {
     err = e.message;
@@ -383,15 +386,16 @@ export async function undoOrder(fd) {
   back(str(fd, 'back') || '/app/pedidos', err ? { error: err } : { ok: 'Listo, lo volvimos a como estaba.' });
 }
 
-export async function createManualOrder(fd) {
+// Pedido cargado por el dueño (a mano o leído de un chat): uno o varios productos.
+export async function createDraftOrder(fd) {
   const { bakery } = await requireBakery();
   const admin = createAdmin();
-  const { data: product } = await admin.from('products').select('*').eq('id', str(fd, 'product_id')).eq('bakery_id', bakery.id).maybeSingle();
-  if (!product) back('/app/pedidos', { error: 'Elegí un producto.' });
-  let err = null;
+  const wanted = parseCart(str(fd, 'carrito'));
+  const { data: products } = wanted.length ? await admin.from('products').select('*').eq('bakery_id', bakery.id).in('id', wanted.map((l) => l.p)) : { data: [] };
+  const lines = wanted.map((l) => ({ product: (products || []).find((p) => p.id === l.p), quantity: l.q, selectedOptions: l.o })).filter((l) => l.product);
+  if (!lines.length) return { error: 'Elegí al menos un producto.' };
   try {
-    await createOrder(admin, bakery, product, {
-      quantity: str(fd, 'quantity'),
+    const order = await createCartOrder(admin, bakery, lines, {
       date: str(fd, 'date'),
       slot: str(fd, 'slot'),
       fulfillment: str(fd, 'fulfillment'),
@@ -402,16 +406,40 @@ export async function createManualOrder(fd) {
       dedication: str(fd, 'dedication'),
       allergies: str(fd, 'allergies'),
       channel: 'manual',
-      selectedOptions: Object.fromEntries((product.options || []).map((_, gi) => [gi, str(fd, `opt_${gi}`)])),
       deposit_paid: fd.get('deposit_paid') === 'on',
       force: fd.get('force') === 'on',
     });
-    await pushStockToSheet(admin, bakery, [product.id]);
+    await pushStockToSheet(admin, bakery, lines.map((l) => l.product.id));
+    revalidatePath('/app', 'layout');
+    return { id: order.id };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// «Pasar un chat»: lee capturas, texto o un audio y devuelve un borrador. No guarda nada.
+export async function readChatOrder(fd) {
+  const { bakery, access } = await requireBakery();
+  if (!access.base) return { error: 'Tu plan no está activo.' };
+  try {
+    return await readChat(createAdmin(), bakery, { files: fd.getAll('archivos'), text: str(fd, 'texto') });
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// Sacar un producto de un pedido con varios
+export async function removeLine(fd) {
+  const { bakery } = await requireBakery();
+  let err = null;
+  let extra = 0;
+  try {
+    ({ extra } = await removeOrderLine(createAdmin(), bakery, str(fd, 'id')));
   } catch (e) {
     err = e.message;
   }
   revalidatePath('/app', 'layout');
-  back('/app/pedidos', err ? { error: err } : { ok: 'Pedido cargado.' });
+  back(str(fd, 'back') || '/app/pedidos', err ? { error: err } : { ok: `Listo, sacamos ese producto.${extra > 0 ? ` Ojo: el cliente ya pagó ${pesos(extra)} de más por lo que queda.` : ''}` });
 }
 
 // ---------- Recetas y precios ----------
@@ -805,6 +833,12 @@ export async function updateOrder(fd) {
   }
   const { error } = await admin.from('orders').update(patch).eq('id', o.id);
   if (error) back(backTo, { error: error.message });
+  // Con varios productos, la fecha, la entrega y el cliente son los mismos para todo el pedido.
+  if (o.group_id) {
+    const shared = Object.fromEntries(['date', 'slot', 'fulfillment', 'address', 'customer_name', 'customer_phone', 'customer_id', 'dedication', 'allergies', 'expires_at'].filter((k) => k in patch).map((k) => [k, patch[k]]));
+    const { error: e2 } = await admin.from('orders').update(shared).eq('group_id', o.group_id).eq('bakery_id', bakery.id).eq('status', o.status).neq('id', o.id);
+    if (e2) back(backTo, { error: e2.message });
+  }
   if (quantity !== o.quantity && o.product_id) await pushStockToSheet(admin, bakery, [o.product_id]);
 
   let warn = '';

@@ -1,3 +1,4 @@
+import { mergeGroups } from '@/lib/groups';
 import { requireBakery } from '@/lib/session';
 import { rubroOf } from '@/lib/rubros';
 import { updateCustomer, toggleReview, saveCoupon, toggleCoupon, markNudge } from '../actions';
@@ -19,7 +20,7 @@ export default async function Clientes({ searchParams }) {
     supabase.from('customers').select('*').eq('bakery_id', bakery.id),
     supabase
       .from('orders')
-      .select('id,customer_id,customer_name,customer_phone,product_name,date,total,status,occasion')
+      .select('id,group_id,quantity,customer_id,customer_name,customer_phone,product_name,date,total,status,occasion')
       .eq('bakery_id', bakery.id)
       .in('status', ['confirmado', 'entregado'])
       .gte('date', addDays(today, -730))
@@ -30,7 +31,7 @@ export default async function Clientes({ searchParams }) {
   ]);
 
   const stats = new Map();
-  for (const o of orders || []) {
+  for (const o of mergeGroups(orders)) {
     if (!o.customer_id) continue;
     if (!stats.has(o.customer_id)) stats.set(o.customer_id, { count: 0, spent: 0, last: o.date, lastProduct: o.product_name });
     const s = stats.get(o.customer_id);

@@ -4,7 +4,9 @@ import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createAdmin } from '@/lib/supabase';
-import { createOrder } from '@/lib/orders';
+import { createOrder, createCartOrder } from '@/lib/orders';
+import { parseCart } from '@/lib/cart';
+import { wholeOrder, idsOf } from '@/lib/groups';
 import { moduleAccess } from '@/lib/modules';
 import { getCatalog } from '@/lib/plan-catalog';
 import { pushStockToSheet } from '@/lib/sheets';
@@ -101,6 +103,59 @@ export async function placeOrder(fd) {
   redirect(`/c/${slug}/pedido/${order.id}?t=${order.public_token}`);
 }
 
+// Carrito: varios productos, un solo pedido y una sola seña.
+export async function placeCart(fd) {
+  const slug = str(fd, 'slug');
+  const cart = str(fd, 'carrito');
+  const { admin, bakery, access } = await loadContext(slug);
+  if (!access.base || str(fd, 'website')) redirect(`/c/${slug}`);
+  const back = (msg) => redirect(`/c/${slug}?carrito=${encodeURIComponent(cart)}&error=${encodeURIComponent(msg)}`);
+  const wanted = parseCart(cart);
+  const { data: products } = await admin.from('products').select('*').eq('bakery_id', bakery.id).eq('visible', true).in('id', wanted.map((l) => l.p));
+  const lines = wanted.map((l) => ({ product: (products || []).find((p) => p.id === l.p), quantity: l.q, selectedOptions: l.o })).filter((l) => l.product);
+  if (!lines.length) redirect(`/c/${slug}`);
+  if (lines.length < wanted.length) back('Uno de los productos ya no está disponible. Revisá tu pedido antes de enviarlo.');
+  const ip = await clientIp();
+  if (!(await verifyCaptcha(str(fd, 'cf-turnstile-response'), ip))) back('Confirmá que no sos un robot (el recuadro de abajo) y volvé a enviar.');
+  if (!(await allowOrder(admin, ip, bakery.id))) back(TOO_MANY);
+  let order = null;
+  let err = null;
+  let photoUrl = null;
+  try {
+    photoUrl = await uploadReference(admin, bakery, fd.get('foto'));
+    order = await createCartOrder(admin, bakery, lines, {
+      date: str(fd, 'date'),
+      slot: str(fd, 'slot'),
+      fulfillment: str(fd, 'fulfillment'),
+      address: str(fd, 'address'),
+      customer_name: str(fd, 'customer_name'),
+      customer_phone: str(fd, 'customer_phone'),
+      customer_email: str(fd, 'customer_email'),
+      notes: str(fd, 'notes'),
+      dedication: str(fd, 'dedication'),
+      allergies: str(fd, 'allergies'),
+      occasion: str(fd, 'occasion'),
+      coupon_code: str(fd, 'coupon_code'),
+      reference_photo_url: photoUrl,
+      channel: 'web',
+      marketing_item_id: attributionFromCookie((await cookies()).get(ATTR_COOKIE)?.value, bakery.id),
+    });
+    await pushStockToSheet(admin, bakery, lines.map((l) => l.product.id));
+    if (!order.payment_url) {
+      await notifyOwner(admin, bakery, order, 'nuevo');
+      await sendCustomerOrderEmail(admin, bakery, order, 'nuevo');
+    }
+  } catch (e) {
+    err = e.message;
+    const path = !order && photoUrl ? String(photoUrl).split('/storage/v1/object/public/referencias/')[1] : null;
+    if (path) await admin.storage.from('referencias').remove([decodeURIComponent(path)]).catch(() => {});
+  }
+  // Si el pedido ya quedó guardado, un aviso que falla no lo hace repetir.
+  if (!order) back(err || 'No se pudo guardar el pedido. Probá de nuevo.');
+  if (order.payment_url) redirect(order.payment_url);
+  redirect(`/c/${slug}/pedido/${order.id}?t=${order.public_token}`);
+}
+
 export async function payBalance(fd) {
   const slug = str(fd, 'slug');
   const id = str(fd, 'id');
@@ -111,7 +166,7 @@ export async function payBalance(fd) {
   let url = null;
   let err = null;
   try {
-    url = await ensureBalanceLink(admin, bakery, order);
+    url = await ensureBalanceLink(admin, bakery, await wholeOrder(admin, order));
   } catch (e) {
     err = e.message;
   }
@@ -160,8 +215,9 @@ async function loadOwnOrder(fd) {
   const id = str(fd, 'id');
   const t = str(fd, 't');
   const { admin, bakery } = await loadContext(slug);
-  const { data: order } = await admin.from('orders').select('*').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
-  if (!order || !safeEqual(order.public_token, t)) redirect(`/c/${slug}`);
+  const { data: own } = await admin.from('orders').select('*').eq('id', id).eq('bakery_id', bakery.id).maybeSingle();
+  if (!own || !safeEqual(own.public_token, t)) redirect(`/c/${slug}`);
+  const order = await wholeOrder(admin, own);
   const here = `/c/${slug}/pedido/${id}?t=${encodeURIComponent(t)}`;
   return { admin, bakery, order, here };
 }
@@ -187,7 +243,7 @@ export async function replyAttendance(fd) {
   const { admin, bakery, order, here } = await loadOwnOrder(fd);
   const reply = str(fd, 'reply') === 'no_puedo' ? 'no_puedo' : 'voy';
   if (!['confirmado', 'pendiente_sena'].includes(order.status)) redirect(here);
-  await admin.from('orders').update({ customer_reply: reply, customer_reply_at: new Date().toISOString() }).eq('id', order.id);
+  await admin.from('orders').update({ customer_reply: reply, customer_reply_at: new Date().toISOString() }).in('id', idsOf(order));
   if (reply === 'no_puedo' || order.customer_reply !== reply) {
     await notify(admin, bakery, {
       kind: 'nuevo',

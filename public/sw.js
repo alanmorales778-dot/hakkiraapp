@@ -1,5 +1,5 @@
 // HakkiraApp: recibe los avisos aunque la app esté cerrada y abre la pantalla correcta al tocarlos.
-const VERSION = 'af-1';
+const VERSION = 'af-2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -37,7 +37,28 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // Si se pierde la conexión mientras usa la app, muestra un aviso simple en vez de la pantalla del navegador.
+// «Compartir» desde WhatsApp (Android): guarda lo compartido en este celular y abre la pantalla que lo lee.
+async function receiveShare(request) {
+  const form = await request.formData();
+  const cache = await caches.open('compartido');
+  for (const k of await cache.keys()) await cache.delete(k);
+  let n = 0;
+  for (const f of form.getAll('archivos')) {
+    if (!f || !f.size || n >= 5) continue;
+    await cache.put(`/__compartido/${n}`, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name || `archivo-${n}`) } }));
+    n += 1;
+  }
+  const text = [form.get('texto'), form.get('link')].filter(Boolean).join('\n');
+  if (text) await cache.put('/__compartido/texto', new Response(text));
+  return Response.redirect('/app/pedidos/chat?compartido=1', 303);
+}
+
 self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/app/pedidos/chat' && !event.request.headers.get('next-action')) {
+    if (event.request.mode === 'navigate') event.respondWith(receiveShare(event.request).catch(() => Response.redirect('/app/pedidos/chat', 303)));
+    return;
+  }
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
     fetch(event.request).catch(() => new Response(

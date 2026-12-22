@@ -70,11 +70,12 @@ export default function Privacidad() {
       </ul>
 
       <h2 id="ia">6. Inteligencia artificial</h2>
-      <p>Marketing IA, el Asistente IA, la lectura de recetas desde fotos y la revisión de comprobantes de transferencia usan modelos de inteligencia artificial de Google (Gemini) a través de su API. Para cada respuesta le mandamos solo lo necesario:</p>
+      <p>Marketing IA, el Asistente IA, la lectura de recetas desde fotos, la lectura de chats para cargar pedidos y la revisión de comprobantes de transferencia usan modelos de inteligencia artificial de Google (Gemini) a través de su API. Para cada respuesta le mandamos solo lo necesario:</p>
       <ul>
         <li><strong>Marketing IA:</strong> datos del negocio (productos, precios, condiciones, perfil de marca y ventas por producto, sin datos de clientes).</li>
         <li><strong>Asistente IA:</strong> el mensaje del cliente, la conversación en curso y los datos del negocio necesarios para responder (productos, precios, cupos, condiciones y lo que el negocio le enseñó).</li>
         <li><strong>Recetas:</strong> la foto de la receta que sube el negocio.</li>
+        <li><strong>Pasar un chat:</strong> las capturas, el audio o el texto de la conversación que el negocio elige pasar, para armar el pedido. No guardamos esos archivos: solo el pedido que el negocio revisa y confirma.</li>
         <li><strong>Comprobantes de transferencia:</strong> la imagen del comprobante que sube el cliente y los datos del pedido (monto y destinatario), para confirmar la seña. El archivo se guarda en un depósito privado.</li>
       </ul>
       <p>Google procesa esa información para generar la respuesta según las condiciones de su servicio de API. HakkiraApp no usa los datos de los negocios ni de sus clientes para entrenar modelos. Las respuestas de la IA pueden tener errores: por eso las publicaciones siempre pasan por la aprobación del negocio y el asistente se presenta como IA y ofrece hablar con una persona.</p>

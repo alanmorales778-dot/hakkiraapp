@@ -3,8 +3,11 @@ import { createAdmin } from '@/lib/supabase';
 import { safeEqual } from '@/lib/crypto';
 import { appUrl } from '@/lib/env';
 import { reportError, heartbeat } from '@/lib/alerts';
-import { createOrder, availableDates } from '@/lib/orders';
+import { createOrder, createCartOrder, cartDates, availableDates } from '@/lib/orders';
+import { readChat } from '@/lib/chat-order';
+import { todayAR, addDays } from '@/lib/format';
 import { askAI, hasAI } from '@/lib/ai';
+import { rubroOf } from '@/lib/rubros';
 import { testToken } from '@/lib/mp';
 import { mailEnabled, sendActivationNudge, sendTrialNotice, sendCustomerOrderEmail } from '@/lib/emails';
 
@@ -97,6 +100,40 @@ async function run(request) {
     // Sin una cuenta de prueba con productos este control no prueba nada: se avisa para crear una (Admin → Pruebas).
     return 'no hay cuenta de prueba con productos (crear una en Admin → Pruebas)';
   });
+  // Un pedido con dos productos y la lectura de un chat, en una cuenta de prueba que venda por cantidad.
+  const { data: tests } = await admin.from('bakeries').select('*').eq('is_test', true).order('created_at').limit(5);
+  let two = null;
+  for (const bakery of tests || []) {
+    const { data: ps } = await admin.from('products').select('*').eq('bakery_id', bakery.id).eq('visible', true).not('sheet_row', 'is', null).order('sheet_row');
+    const free = (ps || []).filter((p) => !(p.options || []).some((g) => g.required) && Number(p.price) > 0);
+    if (rubroOf(bakery).link.qty !== false && free.length > 1) { two = { bakery: { ...bakery, mp_access_token_enc: null }, items: free.slice(0, 2) }; break; }
+  }
+  if (two) {
+    const { bakery, items } = two;
+    await check('pedido con dos productos (cuenta de prueba)', async () => {
+      const lines = items.map((product) => ({ product, quantity: 1, selectedOptions: {} }));
+      const d = (await cartDates(admin, bakery, lines))[0];
+      if (!d) return `sin fechas para dos productos en ${bakery.slug}`;
+      const order = await createCartOrder(admin, bakery, lines, {
+        date: d.date, slot: d.slots?.find((x) => x.left > 0)?.slot || bakery.slots?.[0] || null,
+        customer_name: 'Autoprueba', customer_phone: '', channel: 'manual', notes: 'autoprueba',
+      });
+      const { data: rows } = await admin.from('orders').select('id,total').eq('group_id', order.group_id);
+      await admin.from('orders').delete().eq('bakery_id', bakery.id).in('id', order._lines.map((r) => r.id));
+      const want = items.reduce((n, p) => n + Number(p.price), 0);
+      const got = (rows || []).reduce((n, r) => n + Number(r.total), 0);
+      return rows?.length === 2 && got === want ? true : `quedaron ${rows?.length} renglones por ${got} (esperado ${want})`;
+    });
+    if (hasAI()) {
+      await check('lectura de un chat (cuenta de prueba)', async () => {
+        const day = addDays(todayAR(), 5);
+        const r = await readChat(admin, bakery, { text: `Cliente: Hola! Soy Caro Prueba. Quiero 2 ${items[0].name} y 1 ${items[1].name} para el ${day.slice(8)}/${day.slice(5, 7)}, lo paso a buscar\nNegocio: Dale, te anoto\nCliente: Mejor que sean 3 ${items[0].name}, gracias!` });
+        const q = (p) => r.lines.filter((l) => l.p === p.id).reduce((n, l) => n + l.q, 0);
+        const seen = `${q(items[0])}/${q(items[1])} ${r.fields.date} ${r.fields.customer_name}`;
+        return q(items[0]) === 3 && q(items[1]) === 1 && r.fields.date === day && /caro/i.test(r.fields.customer_name) ? true : `leyó: ${seen}`;
+      });
+    }
+  }
 
   const { data: bakeries } = await admin.from('bakeries').select('slug').order('created_at', { ascending: false }).limit(30);
   for (const b of bakeries || []) await check(`catálogo /c/${b.slug}`, page(`/c/${b.slug}`, '</html>'));

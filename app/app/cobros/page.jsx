@@ -1,3 +1,4 @@
+import { mergeGroups } from '@/lib/groups';
 import Link from 'next/link';
 import { requireBakery } from '@/lib/session';
 import { rubroOf } from '@/lib/rubros';
@@ -37,7 +38,7 @@ export default async function Cobros({ searchParams }) {
   const { start, end, label } = monthBounds(ym);
   const isCurrent = ym === today.slice(0, 7);
 
-  const cols = 'id,customer_name,customer_phone,product_name,quantity,total,deposit_amount,date,slot,status,fulfillment,address,paid_at,balance_paid_at,mp_payment_id,created_at,expires_at,public_token';
+  const cols = 'id,group_id,customer_name,customer_phone,product_name,quantity,total,deposit_amount,date,slot,status,fulfillment,address,paid_at,balance_paid_at,mp_payment_id,created_at,expires_at,public_token';
   const [{ data: deposits }, { data: balances }, { data: expired }, { data: pending }] = await Promise.all([
     supabase.from('orders').select(cols).eq('bakery_id', bakery.id).gte('paid_at', start).lt('paid_at', end).gt('deposit_amount', 0).is('deposit_refunded_at', null),
     supabase.from('orders').select(cols).eq('bakery_id', bakery.id).gte('balance_paid_at', start).lt('balance_paid_at', end),
@@ -61,16 +62,16 @@ export default async function Cobros({ searchParams }) {
 
   const dep = deposits || [];
   const bal = balances || [];
-  const depMp = dep.filter((o) => o.mp_payment_id);
+  const depMp = mergeGroups(dep.filter((o) => o.mp_payment_id));
   const depTotal = sum(dep, (o) => Number(o.deposit_amount));
   const depMpTotal = sum(depMp, (o) => Number(o.deposit_amount));
   const balTotal = sum(bal, (o) => Number(o.total) - (o.paid_at ? Number(o.deposit_amount) : 0));
-  const expiredList = expired || [];
+  const expiredList = mergeGroups(expired);
 
   const waits = depMp.map((o) => (new Date(o.paid_at) - new Date(o.created_at)) / 3600000).filter((h) => h >= 0);
   const avgWait = waits.length ? sum(waits, (h) => h) / waits.length : null;
 
-  const open = (pending || []).map((o) => ({ ...o, due: balanceDue(o) })).filter((o) => o.due > 0);
+  const open = mergeGroups(pending).map((o) => ({ ...o, due: balanceDue(o) })).filter((o) => o.due > 0);
   // Lo ya entregado sin saldo cobrado es deuda aunque sea de hoy (no «próxima entrega»).
   const overdue = open.filter((o) => o.date < today || o.status === 'entregado');
   const upcoming = open.filter((o) => o.date >= today && o.status !== 'entregado');

@@ -1,8 +1,10 @@
-import ManualProduct from './manual-product';
+import OrderDraftForm from './order-draft-form';
+import { draftBiz } from '@/lib/chat-order';
+import { mergeGroups, linesOf } from '@/lib/groups';
 import { rubroOf } from '@/lib/rubros';
 import Link from 'next/link';
 import { requireBakery } from '@/lib/session';
-import { changeOrderStatus, createManualOrder, markBalance, updateOrder, undoOrder } from '../actions';
+import { changeOrderStatus, markBalance, updateOrder, undoOrder, removeLine } from '../actions';
 import { canUndo } from '@/lib/lifecycle';
 import { createAdmin } from '@/lib/supabase';
 import { balanceDue, reminderLink, orderStatusUrl } from '@/lib/balance';
@@ -58,10 +60,30 @@ function OrderIngredients({ list, T }) {
   );
 }
 
-function EditOrder({ o, bakery, T, open, back }) {
+function CancelButtons({ o, T, back }) {
+  const it = T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order;
+  return (
+    <div className="fold-actions">
+      <span className="muted" style={{ fontSize: 13 }}>¿El cliente ya no lo quiere?</span>
+      {o.paid_at && Number(o.deposit_amount) > 0 ? (
+        <>
+          <Action id={o.id} status="cancelado" label="Cancelar y devolví la seña" cls="danger" back={back} extra={{ refunded: '1' }} confirm={`¿Cancelar ${it} de ${o.customer_name} y anotar que le devolviste la seña de ${money(o.deposit_amount)}? No se cuenta como cobrado. Se libera el cupo.`} />
+          <Action id={o.id} status="cancelado" label="Cancelar (la seña queda)" cls="danger" back={back} extra={{ kept: '1' }} confirm={`¿Cancelar ${it} de ${o.customer_name}? La seña de ${money(o.deposit_amount)} queda cobrada (según tus condiciones). Se libera el cupo.`} />
+        </>
+      ) : (
+        <Action id={o.id} status="cancelado" label={`Cancelar ${T.order}`} cls="danger" back={back} confirm={`¿Cancelar ${it} de ${o.customer_name} (${o.quantity} × ${o.product_name}, ${dateLabel(o.date)})? Se libera el cupo.`} />
+      )}
+    </div>
+  );
+}
+
+// `whole`: el pedido completo. Con varios productos, cada uno tiene su «Editar» (la cantidad es propia;
+// fecha, entrega y cliente cambian en todos) y se puede sacar del pedido.
+function EditOrder({ o, whole = o, bakery, T, open, back }) {
+  const several = !!whole._lines;
   return (
     <details className="fold" open={open}>
-      <summary className="btn secondary small">Editar</summary>
+      <summary className="btn secondary small">Editar{several ? ` ${o.product_name}` : ''}</summary>
       <form action={updateOrder} className="fold-body fold-wide">
         <input type="hidden" name="id" value={o.id} />
         <input type="hidden" name="back" value={back} />
@@ -101,19 +123,16 @@ function EditOrder({ o, bakery, T, open, back }) {
         {T.link.mode !== 'visita' && <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>
           Precio por unidad: {money(o.unit_price ?? Number(o.total) / Math.max(1, o.quantity))}. Si cambiás la cantidad, el total se recalcula{o.paid_at ? ' (la seña ya cobrada no cambia)' : ''}.
         </p>}
+        {several && <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>La fecha, la entrega y los datos del cliente cambian en todo el {T.order}.</p>}
         <button className="btn small">Guardar cambios</button>
       </form>
-      <div className="fold-actions">
-        <span className="muted" style={{ fontSize: 13 }}>¿El cliente ya no lo quiere?</span>
-        {o.paid_at && Number(o.deposit_amount) > 0 ? (
-          <>
-            <Action id={o.id} status="cancelado" label="Cancelar y devolví la seña" cls="danger" back={back} extra={{ refunded: '1' }} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name} y anotar que le devolviste la seña de ${money(o.deposit_amount)}? No se cuenta como cobrado. Se libera el cupo.`} />
-            <Action id={o.id} status="cancelado" label="Cancelar (la seña queda)" cls="danger" back={back} extra={{ kept: '1' }} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name}? La seña de ${money(o.deposit_amount)} queda cobrada (según tus condiciones). Se libera el cupo.`} />
-          </>
-        ) : (
-          <Action id={o.id} status="cancelado" label={`Cancelar ${T.order}`} cls="danger" back={back} confirm={`¿Cancelar ${T.order === 'turno' ? 'el turno' : T.order === 'reserva' ? 'la reserva' : 'el ' + T.order} de ${o.customer_name} (${o.quantity} × ${o.product_name}, ${dateLabel(o.date)})? Se libera el cupo.`} />
-        )}
-      </div>
+      {several ? (
+        <form action={removeLine} className="fold-actions">
+          <input type="hidden" name="id" value={o.id} />
+          <input type="hidden" name="back" value={back} />
+          <ConfirmButton className="btn small danger" message={`¿Sacar ${o.quantity} × ${o.product_name} del ${T.order} de ${o.customer_name}? El resto queda igual.`}>Sacar del {T.order}</ConfirmButton>
+        </form>
+      ) : <CancelButtons o={o} T={T} back={back} />}
     </details>
   );
 }
@@ -180,7 +199,7 @@ export default async function Pedidos({ searchParams }) {
   }
   const needle = normName(search);
   const digits = search.replace(/\D/g, '');
-  const orders = (rawOrders || []).filter((o) => !needle
+  const orders = mergeGroups(rawOrders).filter((o) => !needle
     || normName(`${o.customer_name} ${o.product_name}`).includes(needle)
     || (digits.length >= 3 && String(o.customer_phone || '').replace(/\D/g, '').includes(digits)));
   const self = `/app/pedidos?${new URLSearchParams({ ...(filter !== 'activos' ? { f: filter } : {}), ...(search ? { q: search } : {}) })}`;
@@ -192,42 +211,17 @@ export default async function Pedidos({ searchParams }) {
       <Flash sp={sp} />
       <div className="page-head">
         <h1>{T.orders}</h1>
-        {!showNew && <Link href="/app/pedidos?nuevo=1#nuevo" className="btn small hide-mobile">+ Cargar {T.order}</Link>}
+        {!showNew && <div className="row" style={{ gap: 8 }}><Link href="/app/pedidos/chat" className="btn secondary small">Pasar un chat</Link><Link href="/app/pedidos?nuevo=1#nuevo" className="btn small hide-mobile">+ Cargar {T.order}</Link></div>}
       </div>
 
       {showNew && (
       <details className="card fold" id="nuevo" open>
         <summary><h2>Cargar {T.order} a mano</h2></summary>
-        <p className="muted" style={{ marginTop: 8 }}>Para lo que te llega por teléfono, Instagram o en persona. Ocupa cupo y stock igual que lo que entra por tu link.</p>
+        <p className="muted" style={{ marginTop: 8 }}>Para lo que te llega por teléfono, Instagram o en persona. Ocupa cupo y stock igual que lo que entra por tu link. ¿Te lo pidieron por WhatsApp? <Link href="/app/pedidos/chat">Pasá la captura del chat</Link> y se arma solo.</p>
         {!products || products.length === 0 ? (
           <p>Primero cargá tus productos en <Link href="/app/productos">Productos</Link>.</p>
         ) : (
-          <form action={createManualOrder}>
-            <div className="grid grid-3" style={{ gap: 10 }}>
-              <ManualProduct products={products.map((p) => ({ id: p.id, name: p.name, price: p.price, options: p.options || [] }))} />
-              <div className="field"><label>Cantidad</label><input name="quantity" type="number" min="1" defaultValue="1" required /></div>
-              <div className="field"><label>Fecha</label><input name="date" type="date" required defaultValue={addDays(todayAR(), 1)} /></div>
-              <div className="field">
-                <label>Horario</label>
-                <select name="slot">{(bakery.slots || []).map((s) => <option key={s}>{s}</option>)}</select>
-              </div>
-              <div className="field"><label>Nombre del cliente</label><input name="customer_name" required /></div>
-              <div className="field"><label>Teléfono</label><input name="customer_phone" inputMode="tel" /></div>
-              <div className="field">
-                <label>Entrega</label>
-                <select name="fulfillment"><option value="retiro">{T.retiro}</option>{bakery.delivery_enabled && <option value="envio">{T.envio}</option>}</select>
-              </div>
-              <div className="field"><label>Dirección (si es {T.envio.toLowerCase()})</label><input name="address" /></div>
-              <div className="field"><label>{T.note1.label}</label><input name="dedication" placeholder={T.note1.ph} /></div>
-              <div className="field"><label>{T.note2.label}</label><input name="allergies" placeholder={T.note2.ph} /></div>
-              <div className="field"><label>Notas</label><input name="notes" /></div>
-            </div>
-            <div className="row" style={{ marginBottom: 12 }}>
-              <label className="inline-label"><input type="checkbox" name="deposit_paid" /> La seña ya está cobrada</label>
-              <label className="inline-label"><input type="checkbox" name="force" /> Cargar aunque no haya cupo o stock</label>
-            </div>
-            <button className="btn">Guardar {T.order}</button>
-          </form>
+          <OrderDraftForm products={products.map((p) => ({ id: p.id, name: p.name, price: Number(p.price), options: p.options || [] }))} biz={draftBiz(bakery, T)} />
         )}
       </details>
       )}
@@ -254,10 +248,12 @@ export default async function Pedidos({ searchParams }) {
               const editable = ['pendiente_sena', 'confirmado'].includes(o.status);
               const extra = [optionsSummary(o.options), o.dedication && `${T.note1.label}: «${o.dedication}»`, o.notes].filter(Boolean);
               return (
-                <li key={o.id} id={`p-${o.id}`} className={`item ${sp.editar === o.id ? 'highlight' : ''}`}>
+                <li key={o.id} id={`p-${o.id}`} className={`item ${linesOf(o).some((l) => l.id === sp.editar) ? 'highlight' : ''}`}>
                   <div className="item-head">
                     <div>
-                      <div className="item-title">{o.quantity > 1 ? `${o.quantity} × ` : ''}{o.product_name}</div>
+                      {o._lines
+                        ? o._lines.map((l) => <div key={l.id} className="item-title">{l.quantity} × {l.product_name}{l.options?.length > 0 && <small className="muted" style={{ fontWeight: 400 }}> · {optionsSummary(l.options)}</small>}</div>)
+                        : <div className="item-title">{o.quantity > 1 ? `${o.quantity} × ` : ''}{o.product_name}</div>}
                       <div className="item-who"><strong>{o.customer_name}</strong>{o.customer_phone && <span className="muted"> · {o.customer_phone}</span>}</div>
                       <div className="item-sub item-when">{dateLabel(o.date)}{o.slot ? ` · ${o.slot}` : ''}</div>
                     </div>
@@ -316,8 +312,14 @@ export default async function Pedidos({ searchParams }) {
                         <button className="btn secondary small">Deshacer</button>
                       </form>
                     )}
-                    {editable && demand && <OrderIngredients list={orderIngredients(demand, o.id)} T={T} />}
-                    {editable && <EditOrder o={o} bakery={bakery} T={T} open={sp.editar === o.id} back={self} />}
+                    {editable && demand && <OrderIngredients list={linesOf(o).flatMap((l) => (orderIngredients(demand, l.id) || []).map((x) => ({ ...x, key: `${l.id}-${x.key}` })))} T={T} />}
+                    {editable && linesOf(o).map((l) => <EditOrder key={l.id} o={l} whole={o} bakery={bakery} T={T} open={sp.editar === l.id} back={self} />)}
+                    {editable && o._lines && (
+                      <details className="fold">
+                        <summary className="btn secondary small">Cancelar {T.order}</summary>
+                        <div className="fold-body"><CancelButtons o={o} T={T} back={self} /></div>
+                      </details>
+                    )}
                   </div>
                 </li>
               );
