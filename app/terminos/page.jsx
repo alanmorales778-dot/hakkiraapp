@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import LegalShell, { CONTACT } from '../legal/shell';
-import { getTrialDays } from '@/lib/plan-catalog';
+import { getCatalog, getTrialDays } from '@/lib/plan-catalog';
 import { daysText } from '@/lib/format';
 
 export const metadata = { title: 'Términos y condiciones — HakkiraApp', description: 'Condiciones de uso de HakkiraApp, sus módulos, Marketing IA, Asistente IA y la publicación en redes sociales.' };
@@ -24,7 +24,7 @@ const TOC = [
 export const revalidate = 300;
 
 export default async function Terminos() {
-  const trialDays = await getTrialDays();
+  const [trialDays, catalog] = await Promise.all([getTrialDays(), getCatalog()]);
   return (
     <LegalShell title="Términos y condiciones" toc={TOC}>
       <h2 id="aceptacion">1. Aceptación</h2>
@@ -34,7 +34,7 @@ export default async function Terminos() {
       <p>HakkiraApp ayuda a negocios que trabajan por encargo, turno o reserva a tomar pedidos online, administrar cupos, cobrar señas, calcular costos y llevar el stock. Se contrata por módulos:</p>
       <ul>
         <li><strong>Base:</strong> agenda, cupos, catálogo con link de pedidos, señas, saldo y clientes.</li>
-        <li><strong>Costos y producción, Pedidos recurrentes y Bot de WhatsApp:</strong> se suman a la Base.</li>
+        <li><strong>{catalog.whatsapp.visible ? 'Costos y producción, Pedidos recurrentes y Bot de WhatsApp' : 'Costos y producción y Pedidos recurrentes'}:</strong> se suman a la Base.</li>
         <li><strong>Marketing IA:</strong> agente que propone publicaciones, guiones y kits de venta y, si conectás tus redes, publica lo que aprobás. Se puede contratar solo o junto con la Base.</li>
         <li><strong>Asistente IA:</strong> chat que atiende a tus clientes con los datos de tu negocio. Se puede contratar solo o junto con la Base.</li>
       </ul>

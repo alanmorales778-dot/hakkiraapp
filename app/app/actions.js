@@ -12,6 +12,7 @@ import { syncBakery, recomputeCosts, pushStockToSheet, writeCells, EXAMPLE_INSUM
 import { applyInsumos, applyProductos } from '@/lib/catalog';
 import { setOrderStatus, undoOrderStatus } from '@/lib/lifecycle';
 import { createOrder, capacityMap } from '@/lib/orders';
+import { depositDeadline } from '@/lib/slots';
 import { upsertCustomer, normPhone } from '@/lib/customers';
 import { testToken, createPreapproval } from '@/lib/mp';
 import { suggestedPrice, RECIPE_UNITS, normUnit } from '@/lib/costs';
@@ -700,12 +701,19 @@ export async function saveProductSettings(fd) {
     const d = Math.round(parseNum(str(fd, 'duration_minutes')) || 0);
     patch.duration_minutes = d >= 5 ? Math.min(d, 1440) : null;
   }
+  if (fd.has('min_days_ahead')) {
+    const n = Math.round(parseNum(str(fd, 'min_days_ahead')) || 0);
+    const max = Number(bakery.max_days_ahead ?? 21);
+    if (n > max) back(`/app/productos/${id}`, { error: `La anticipación (${n} días) no puede ser mayor que los ${max} días que muestra tu calendario. Podés ampliarlos en Ajustes.` });
+    patch.min_days_ahead = n > 0 ? n : null;
+  }
   const { error } = await supabase
     .from('products')
     .update(patch)
     .eq('id', id)
     .eq('bakery_id', bakery.id);
   const parts = [];
+  if (patch.min_days_ahead) parts.push(`se pide con ${patch.min_days_ahead} ${patch.min_days_ahead === 1 ? 'día' : 'días'} de anticipación`);
   if (patch.duration_minutes !== undefined) parts.push(patch.duration_minutes ? `dura ${patch.duration_minutes} min` : 'sin duración fija');
   parts.push(options.length ? `${options.length} ${options.length === 1 ? 'grupo' : 'grupos'} de opciones` : 'sin opciones');
   if (patch.allow_subscription) parts.push('con suscripción');
@@ -789,7 +797,7 @@ export async function updateOrder(fd) {
   // si no, se vence solo con el plazo viejo y el lugar se libera sin que nadie lo note.
   if (o.status === 'pendiente_sena' && o.expires_at && !o.payment_url && date !== o.date) {
     const hours = Number(bakery.manual_hold_hours) > 0 ? Number(bakery.manual_hold_hours) : 24;
-    patch.expires_at = new Date(Date.now() + hours * 3600000).toISOString();
+    patch.expires_at = depositDeadline(hours, date, patch.slot);
   }
   if (phone && phone !== (o.customer_phone || '')) {
     const customerId = await upsertCustomer(admin, bakery.id, { name: customerName, phone });

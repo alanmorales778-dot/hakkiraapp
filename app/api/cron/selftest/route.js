@@ -4,6 +4,8 @@ import { safeEqual } from '@/lib/crypto';
 import { appUrl } from '@/lib/env';
 import { reportError, heartbeat } from '@/lib/alerts';
 import { createOrder, availableDates } from '@/lib/orders';
+import { askAI, hasAI } from '@/lib/ai';
+import { mailEnabled, sendActivationNudge, sendTrialNotice, sendCustomerOrderEmail } from '@/lib/emails';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -57,6 +59,16 @@ async function run(request) {
     if (!data) return 'sin registro del cron';
     const min = (Date.now() - new Date(data.at).getTime()) / 60000;
     return min < 30 ? true : `último tick hace ${Math.round(min)} min`;
+  });
+  await check('mails listos para salir', async () => {
+    if (!mailEnabled()) return 'falta RESEND_API_KEY';
+    return [sendActivationNudge, sendTrialNotice, sendCustomerOrderEmail].every((f) => typeof f === 'function') ? true : 'falta una función de envío';
+  });
+  // La IA contesta (la que usan el asistente y Marketing). Si falla, los clientes ven «Ahora no puedo responderte bien».
+  await check('IA responde', async () => {
+    if (!hasAI()) return 'falta GEMINI_API_KEY o ANTHROPIC_API_KEY';
+    const out = await askAI({}, 'Devolvé ok=true.', { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] }, 'autoprueba', { maxTokens: 200, timeoutMs: 8000, totalMs: 20000, quiet: true });
+    return out ? true : 'la IA no respondió (revisá la cuota y la facturación de Gemini)';
   });
   // Pedido de punta a punta en una cuenta de prueba: fechas disponibles → crear pedido → borrarlo.
   await check('pedido de punta a punta (cuenta de prueba)', async () => {

@@ -88,9 +88,9 @@ const EJEMPLO = [
   ['No vende a pérdida', 'Sube la manteca y HakkiraApp le avisa qué torta quedó con poco margen y a cuánto venderla.'],
 ];
 
-const FAQ = [
+const faqFor = (bot) => [
   ['¿Mis clientes tienen que descargar algo?', 'No. Entran a tu link desde el celular, eligen y listo. No necesitan cuenta ni app.'],
-  ['¿Tengo que dejar de usar WhatsApp?', 'No. Seguís atendiendo por WhatsApp como siempre, pero en vez de explicar todo mandás tu link. Si querés, el bot de WhatsApp toma los pedidos por vos.'],
+  ['¿Tengo que dejar de usar WhatsApp?', 'No. Seguís atendiendo por WhatsApp como siempre, pero en vez de explicar todo mandás tu link.' + (bot ? ' Si querés, el bot de WhatsApp toma los pedidos por vos.' : '')],
   ['¿HakkiraApp se queda con un porcentaje de mis ventas?', 'No. Pagás el plan mensual y nada más. Mercado Pago cobra su comisión habitual por cada cobro, igual que hoy.'],
   ['¿Y si no uso Mercado Pago?', 'Podés tomar pedidos igual. La seña la coordinás vos y el lugar queda reservado las horas que elijas; si no se confirma, se libera solo.'],
   ['¿Necesito saber de computación?', 'Si usás Instagram o una planilla, te alcanza. Arrancás con productos de ejemplo de tu rubro y los cambiás por los tuyos, o subís tu Excel.'],
@@ -211,7 +211,7 @@ export default async function Home() {
                     {c.ui === 'cupo' && <><span className="u-lab">Tortas del sábado</span><span className="u-bar"><i style={{ width: '83%' }} /></span><b className="num">5 de 6</b></>}
                     {c.ui === 'cobro' && <><span className="u-ok">Seña <b className="num">$ 19.000</b> ✓</span><span className="u-due">Saldo <b className="num">$ 19.000</b></span></>}
                     {c.ui === 'compras' && <><span className="u-li">Dulce de leche <b className="num">1,2 kg</b></span><span className="u-li">Harina 0000 <b className="num">500 g</b></span><span className="u-li">Caja de torta <b className="num">1</b></span></>}
-                    {c.ui === 'ganancia' && <><span className="u-big num">$ 18.400</span><span className="u-up">↑ 12 % más que en octubre</span></>}
+                    {c.ui === 'ganancia' && <><span className="u-big num">$ 18.400</span><span className="u-up">↑ 12 % más que el mes pasado</span></>}
                     {c.ui === 'aviso' && <><span className="u-warn">Subió la manteca 18 %</span><span className="u-li">Rogel quedó en 31 % · sugerido <b className="num">$ 41.500</b></span></>}
                   </div>
                 </li>
@@ -364,7 +364,7 @@ export default async function Home() {
                 <li>Cupos por categoría y por horario para no sobrevender</li>
                 <li>Hoja de producción y lista de compras del día</li>
                 <li>Rentabilidad por producto y simulador de aumentos</li>
-                <li>Pedidos recurrentes, bot de WhatsApp y exportación a Excel</li>
+                <li>Pedidos recurrentes{catalog.whatsapp.visible ? ', bot de WhatsApp' : ''} y exportación a Excel</li>
               </ul>
             </article>
           </div>
@@ -378,7 +378,7 @@ export default async function Home() {
           <span className="eyebrow">Preguntas frecuentes</span>
           <h2 className="big">Lo que todos preguntan antes de empezar.</h2>
           <div className="faq" style={{ marginTop: 28 }}>
-            {FAQ.map(([q, a]) => (
+            {faqFor(catalog.whatsapp.visible).map(([q, a]) => (
               <details key={q} className="card">
                 <summary>{q}</summary>
                 <p>{a}</p>

@@ -126,7 +126,7 @@ export default async function Receta({ params, searchParams }) {
         />
       </div>
       <div className="card">
-        <h2>Duración, opciones y suscripción</h2>
+        <h2>Opciones, anticipación, duración y suscripción</h2>
         <p className="muted">
           Opciones que tu cliente elige al pedir, una por línea. Formato: <code>Grupo: opción | opción +precio extra</code>. Con <code>*</code> después del nombre es obligatoria. Con <code>x1.5</code> al final, esa opción lleva 1,5 veces lo que gasta: así el costo y la lista de compras salen bien.
         </p>
@@ -134,6 +134,7 @@ export default async function Receta({ params, searchParams }) {
         <form action={saveProductSettings}>
           <input type="hidden" name="id" value={product.id} />
           <div className="field"><textarea name="options" rows={5} defaultValue={formatOptionsText(product.options)} /></div>
+          <div className="field" style={{ maxWidth: 320 }}><label>Días de anticipación (opcional)</label><input name="min_days_ahead" type="number" min="0" max={bakery.max_days_ahead ?? 21} defaultValue={product.min_days_ahead ?? ''} placeholder={`${bakery.min_days_ahead ?? 1}`} /><div className="hint">Solo si necesita más que los {bakery.min_days_ahead ?? 1} de tu negocio. Vacío = la general de Ajustes.</div></div>
           <div className="field" style={{ maxWidth: 320 }}><label>Duración (minutos, opcional)</label><input name="duration_minutes" type="number" min="5" max="1440" step="5" defaultValue={product.duration_minutes ?? ''} placeholder="Ej: 90" />{bakery.slot_capacity ? <div className="hint">Un turno de este {T.item} ocupa los horarios que entran en ese tiempo.</div> : <div className="hint">Se usa cuando ponés «Clientes a la vez por horario» en Ajustes.</div>}</div>
           <label className="inline-label" style={{ marginBottom: 12 }}><input type="checkbox" name="allow_subscription" defaultChecked={product.allow_subscription} /> Se puede pedir por suscripción (semanal o quincenal)</label>
           <button className="btn">Guardar</button>

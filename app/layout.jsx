@@ -14,7 +14,7 @@ const LOAD_FONTS = `[${JSON.stringify(FONTS)},${JSON.stringify(FONTS_BRAND)}].fo
 
 export const metadata = {
   title: 'HakkiraApp — Pedidos, turnos, señas y costos para negocios por encargo',
-  description: 'Link de pedidos y turnos con cupos por día, señas automáticas con Mercado Pago, costos que se actualizan desde tu Excel o Google Drive y bot de WhatsApp.',
+  description: 'Link de pedidos y turnos con cupos por día, señas automáticas con Mercado Pago y costos que se actualizan desde tu Excel o Google Drive.',
   applicationName: 'HakkiraApp',
   appleWebApp: { capable: true, title: 'HakkiraApp', statusBarStyle: 'default' },
   icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: '/apple-touch-icon.png' },

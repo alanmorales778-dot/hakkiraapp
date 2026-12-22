@@ -13,7 +13,7 @@ const SCENES = [
     toast: ['Seña cobrada', 'Martina pagó $ 19.000'],
     sum: ['3 pedidos', '$ 54.000'],
     day: [['10:00', 'Torta Rogel', 'Martina G.', 'Seña ✓', 1], ['11:30', 'Box desayuno', 'Lucas P.', 'Saldo $ 16.000', 0], ['16:00', 'Alfajores x24', 'Sofía R.', 'Seña ✓', 1]],
-    profit: ['$ 182.780', '↑ 12 % más que en octubre'],
+    profit: ['$ 182.780', '↑ 12 % más que el mes pasado'],
   },
   {
     key: 'belleza', label: 'Uñas', photo: 'p-nails',
@@ -22,7 +22,7 @@ const SCENES = [
     toast: ['Turno reservado', 'Caro eligió viernes 10:00'],
     sum: ['3 turnos', '$ 41.000'],
     day: [['10:00', 'Esculpidas', 'Caro M.', 'Seña ✓', 1], ['11:30', 'Semipermanente', 'Juli R.', 'Saldo $ 12.000', 0], ['15:00', 'Lifting', 'Ana P.', 'Seña ✓', 1]],
-    profit: ['$ 246.300', '↑ 9 % más que en octubre'],
+    profit: ['$ 246.300', '↑ 9 % más que el mes pasado'],
   },
   {
     key: 'optica', label: 'Óptica', photo: 'p-glasses',
@@ -31,7 +31,7 @@ const SCENES = [
     toast: ['Listos para retirar', 'Avisale a Marta por WhatsApp'],
     sum: ['3 retiros', '$ 120.000'],
     day: [['10:00', 'Armazón + cristales', 'Pablo D.', 'Seña ✓', 1], ['12:00', 'Multifocales', 'Marta L.', 'Saldo $ 85.000', 0], ['17:00', 'Lentes de contacto', 'Sol V.', 'Pagado ✓', 1]],
-    profit: ['$ 398.500', '↑ 6 % más que en octubre'],
+    profit: ['$ 398.500', '↑ 6 % más que el mes pasado'],
   },
   {
     key: 'oficios', label: 'Electricista', photo: 'p-panel',
@@ -40,7 +40,7 @@ const SCENES = [
     toast: ['Presupuesto aceptado', 'Diego confirmó $ 85.000'],
     sum: ['3 visitas', '$ 115.000'],
     day: [['8 a 12', 'Revisión eléctrica', 'Laura P.', 'Visita ✓', 1], ['11:00', 'Cambio de térmica', 'Diego S.', 'Saldo $ 85.000', 0], ['14 a 18', 'Instalar toma', 'Vero M.', 'Seña ✓', 1]],
-    profit: ['$ 412.000', '↑ 15 % más que en octubre'],
+    profit: ['$ 412.000', '↑ 15 % más que el mes pasado'],
   },
 ];
 const EVERY = 7500;

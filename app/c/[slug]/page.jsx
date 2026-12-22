@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 import { createAdmin } from '@/lib/supabase';
 import { moduleAccess } from '@/lib/modules';
 import { getCatalog } from '@/lib/plan-catalog';
-import { availableDates, reservedByProduct } from '@/lib/orders';
+import { availableDates, reservedByProduct, minDaysFor } from '@/lib/orders';
 import { money, dateLabel, WEEKDAYS, todayAR, addDays } from '@/lib/format';
 import { placeOrder, placeSubscription } from './actions';
 import { turnstileSiteKey } from '@/lib/antispam';
@@ -127,6 +127,7 @@ export default async function Catalogo({ params, searchParams }) {
   const subMode = sp.modo === 'suscripcion' && selected?.allow_subscription && access.recurring;
   const qty = L.qty ? Math.max(1, Math.min(50, Number(sp.q) || 1)) : 1;
   const dates = selected && open && !subMode ? await availableDates(admin, bakery, selected, qty) : [];
+  const minDays = minDaysFor(bakery, selected);
   const wa = waLink(bakery.whatsapp_contact);
   // Con el bot de WhatsApp prendido (número de HakkiraApp), el botón de WhatsApp abre el bot: responde al instante.
   const botWa = access.whatsapp ? botChatLink(bakery) : null;
@@ -143,7 +144,7 @@ export default async function Catalogo({ params, searchParams }) {
   const list = products || [];
   // Vidriera: portada con la primera foto, próximo día con lugar y productos por categoría.
   const coverUrl = list.map((p) => mediaOf(p).find((m) => m.kind === 'image')?.url).find(Boolean) || null;
-  const firstAvail = !selected && open && list.length ? list.find((p) => left(p) !== 0) : null;
+  const firstAvail = !selected && open && list.length ? list.filter((p) => left(p) !== 0).sort((a, b) => minDaysFor(bakery, a) - minDaysFor(bakery, b))[0] : null;
   const nextDates = firstAvail ? await availableDates(admin, bakery, firstAvail, 1) : [];
   const nextLabel = nextDates[0] ? (() => { const [wd, dm] = dateLabel(nextDates[0].date).split(' '); return `${wd} ${dm.split('/')[0]}`; })() : null;
   const cats = [...new Set(list.map((p) => (p.category || '').trim()).filter(Boolean))];
@@ -281,7 +282,7 @@ export default async function Catalogo({ params, searchParams }) {
                           allSlots={bakery.slots || []}
                           perSlot={!!bakery.slot_capacity}
                           title="Día"
-                          note={bakery.min_days_ahead > 0 ? `se pide con ${bakery.min_days_ahead === 1 ? '1 día' : `${bakery.min_days_ahead} días`} de anticipación` : 'solo ves días con lugar'}
+                          note={minDays > 0 ? `se pide con ${minDays === 1 ? '1 día' : `${minDays} días`} de anticipación` : 'solo ves días con lugar'}
                         />
                         <DeliveryFields bakery={bakery} noSlots part="where" />
                       </div>
