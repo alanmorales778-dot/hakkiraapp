@@ -1,3 +1,4 @@
+import { ordersByIds } from '@/lib/groups';
 import Link from 'next/link';
 import { requireBakery } from '@/lib/session';
 import { hasAI } from '@/lib/ai';
@@ -15,8 +16,8 @@ async function weekResults(db, bakeryId) {
     .eq('bakery_id', bakeryId).in('channel', ['catalogo', 'whatsapp']).gte('created_at', since).limit(1000);
   const list = convs || [];
   const ids = list.map((c) => c.order_id).filter(Boolean);
-  const { data: orders } = ids.length ? await db.from('orders').select('total,status').in('id', ids) : { data: [] };
-  const ok = (orders || []).filter((o) => o.status !== 'cancelado' && o.status !== 'vencido');
+  const orders = await ordersByIds(db, ids);
+  const ok = orders.filter((o) => o.status !== 'cancelado' && o.status !== 'vencido');
   const hour = (iso) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(iso)));
   return {
     convs: list.length,

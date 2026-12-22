@@ -73,7 +73,7 @@ function OrderCard({ o, onConfirm, onChange, busy, done }) {
     <div className="asst-order">
       <b>Tu pedido</b>
       <ul>
-        <li>{o.quantity} × {o.product}{o.options?.length ? ` (${o.options.join(', ')})` : ''}</li>
+        {(o.lines || [o]).map((l, i) => <li key={i}>{l.quantity} × {l.product}{l.options?.length ? ` (${l.options.join(', ')})` : ''}{o.lines?.length > 1 ? ` · ${fmt(l.amount)}` : ''}</li>)}
         <li>{o.dateLabel}{o.slot ? ` · ${o.slot}` : ''}</li>
         <li>{o.fulfillmentLabel}{o.address ? `: ${o.address}` : ''}</li>
         <li>A nombre de {o.name} · {o.phone}</li>

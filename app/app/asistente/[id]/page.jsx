@@ -5,7 +5,8 @@ import { Flash } from '../../ui';
 import Submit from '../../marketing/submit';
 import { ownerReply, setConversation, teachAnswer, deleteConversation, forgetCustomer, correctReply } from '../actions';
 import { insideWindow } from '@/lib/whatsapp';
-import { STATUS, memoryKeys } from '@/lib/assistant';
+import { STATUS, memoryKeys, draftItems } from '@/lib/assistant';
+import { ordersByIds } from '@/lib/groups';
 import { money, whenLabel, dateLabel } from '@/lib/format';
 import ConfirmButton from '../../confirm-button';
 
@@ -24,9 +25,9 @@ export default async function Conversacion({ params, searchParams }) {
   if (!conv) notFound();
   const { data: msgs } = await supabase.from('assistant_messages').select('*').eq('conversation_id', id).order('created_at').limit(200);
   const keys = memoryKeys({ visitor: conv.visitor_id, phone: conv.customer_phone || conv.order_draft?.phone });
-  const [{ data: memRows }, { data: order }] = await Promise.all([
+  const [{ data: memRows }, [order]] = await Promise.all([
     keys.length ? supabase.from('assistant_memory').select('key,name,facts').eq('bakery_id', bakery.id).in('key', keys) : Promise.resolve({ data: [] }),
-    conv.order_id ? supabase.from('orders').select('id,product_name,quantity,date,slot,status,total,deposit_amount,customer_name').eq('id', conv.order_id).maybeSingle() : Promise.resolve({ data: null }),
+    conv.order_id ? ordersByIds(supabase, [conv.order_id]) : [],
   ]);
   const memName = (memRows || []).find((r) => r.name)?.name;
   const memFacts = [...new Set((memRows || []).flatMap((r) => (r.facts || []).map((f) => f.text)))];
@@ -67,7 +68,7 @@ export default async function Conversacion({ params, searchParams }) {
           <Link href={`/app/pedidos?q=${encodeURIComponent(order.customer_name || '')}`}>Ver en Pedidos →</Link>
         </div>
       )}
-      {!order && draft?.product_id && (
+      {!order && draftItems(draft).length > 0 && (
         <div className="alert info"><strong>Pedido en curso en esta charla</strong>{draft.date ? ` para el ${dateLabel(draft.date)}` : ''}{draft.name ? ` a nombre de ${draft.name}` : ''}. Todavía no lo confirmó.</div>
       )}
 
