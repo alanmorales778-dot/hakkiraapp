@@ -226,6 +226,7 @@ export default async function Catalogo({ params, searchParams }) {
                           ))}
                         </div>
                       )}
+                      {cartOn && <AddToCart slug={slug} product={{ id: selected.id, name: selected.name, price: Number(selected.price) }} deltas={groups.map((g) => g.choices.map((c) => Number(c.delta) || 0))} qty={qty} />}
                       <div className="ostep solo">
                         <h3 className="ostep-t"><span>{groups.length ? 2 : 1}</span>{L.when}</h3>
                         <DateSlotPicker
@@ -262,7 +263,6 @@ export default async function Catalogo({ params, searchParams }) {
                         {depositPct > 0 && bakery.mp_access_token_enc && <div className="muted" style={{ fontSize: 13 }}>Vas a pagar la seña con Mercado Pago. Tenés {bakery.hold_minutes} minutos; si no, el cupo se libera.</div>}
                       </div>
                       {bakery.policy_text && <div className="policy solo"><strong>Antes de confirmar</strong><p>{bakery.policy_text}</p></div>}
-                      {cartOn && <AddToCart slug={slug} product={{ id: selected.id, name: selected.name, price: Number(selected.price) }} deltas={groups.map((g) => g.choices.map((c) => Number(c.delta) || 0))} qty={qty} />}
                       <div className="order-submit solo">
                         <button className="btn block large">{depositPct > 0 && bakery.mp_access_token_enc ? 'Confirmar y pagar seña' : L.submit}<span className="os-price num">{money(Number(selected.price) * qty)}</span></button>
                       </div>
