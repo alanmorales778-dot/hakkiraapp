@@ -13,7 +13,7 @@ import { applyPreapproval } from '@/lib/billing';
 
 export default async function Plan({ searchParams }) {
   const sp = await searchParams;
-  let { bakery, sub, access } = await requireBakery();
+  let { bakery, sub, access, user } = await requireBakery();
   const catalog = await getCatalog();
 
   // Al volver de Mercado Pago, sincronizar el estado sin esperar el webhook
@@ -60,6 +60,7 @@ export default async function Plan({ searchParams }) {
           <p className="muted" style={{ marginTop: -4 }}>Marcá lo que querés usar y el total se arma solo en «Tu plan». Precios finales en pesos.</p>
           <PlanChooser
             action={subscribe}
+            email={user.email || ''}
             offers={offers}
             assistantConversations={ASSISTANT_LIMITS.conversations}
             initial={{

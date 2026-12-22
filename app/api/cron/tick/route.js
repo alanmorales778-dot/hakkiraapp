@@ -5,6 +5,7 @@ import { syncBakery } from '@/lib/sheets';
 import { safeEqual } from '@/lib/crypto';
 import { generateRecurringOrders, refreshPendingSubscriptions } from '@/lib/recurring';
 import { reportError, heartbeat } from '@/lib/alerts';
+import { syncSubscriptions } from '@/lib/billing';
 import { sendMorningDigests, sendTrialNotices, sendActivationNudges } from '@/lib/digest';
 import { publishDue, refreshSocialTokens } from '@/lib/social-publish';
 import { runMarketingBrain } from '@/lib/marketing-brain';
@@ -53,6 +54,14 @@ async function run(request) {
   } catch (e) {
     failures.push('fin-prueba');
     await reportError('cron:fin-prueba', e);
+  }
+
+  // Suscripciones de HakkiraApp: se consultan en Mercado Pago por si no llegó su aviso.
+  try {
+    await syncSubscriptions(admin);
+  } catch (e) {
+    failures.push('suscripciones');
+    await reportError('billing:consulta', e);
   }
 
   // Mails de arranque: «cargá tus productos» y «compartí tu link» a quien quedó trabado en el alta.

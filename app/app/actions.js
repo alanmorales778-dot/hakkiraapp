@@ -955,6 +955,9 @@ export async function subscribe(fd) {
   const wanted = Object.fromEntries(MODULES.map((m) => [m.key, fd.get(m.key) === 'on']));
   if (pack === 'marketing') wanted.marketing = true;
   const annual = str(fd, 'period') === 'anual';
+  // Mercado Pago ata la suscripción a un mail: si su cuenta usa otro, lo escribe en el formulario.
+  const payerEmail = str(fd, 'mp_email').toLowerCase() || user.email;
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(payerEmail)) back('/app/plan', { error: 'Revisá el mail de tu cuenta de Mercado Pago.' });
   // Precios y excepciones directo de la base (no del navegador ni de la caché): si no se pueden leer, no se cobra.
   let quote = null;
   try {
@@ -977,7 +980,7 @@ export async function subscribe(fd) {
     const pre = await createPreapproval(process.env.MP_PLATFORM_ACCESS_TOKEN, {
       reason: `HakkiraApp – ${quote.names.join(' + ')}${annual ? ' (anual)' : ''}`,
       amount,
-      payerEmail: user.email,
+      payerEmail,
       externalReference: [bakery.id, bit('costs'), bit('whatsapp'), bit('recurring'), annual ? 'anual' : 'mensual', bit('marketing'), bit('base'), bit('asistente'), bit('radar')].join('|'),
       backUrl: `${appUrl()}/app/plan`,
       ...(annual ? { frequency: 12, frequencyType: 'months' } : {}),
@@ -986,7 +989,10 @@ export async function subscribe(fd) {
     await createAdmin().from('subscriptions').update({ mp_preapproval_pending: pre.id, updated_at: new Date().toISOString() }).eq('bakery_id', bakery.id);
     url = pre.init_point;
   } catch (e) {
-    err = e.message;
+    await reportError('plan:suscribir', e, { bakeryId: bakery.id });
+    err = /same user/i.test(e.message)
+      ? 'Esa cuenta de Mercado Pago es la misma que cobra. Usá el mail de otra cuenta.'
+      : 'Mercado Pago no pudo armar la suscripción. Revisá el mail de tu cuenta de Mercado Pago y probá de nuevo.';
   }
   if (err) back('/app/plan', { error: err });
   redirect(url);

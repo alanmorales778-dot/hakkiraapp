@@ -5,6 +5,7 @@ import { appUrl } from '@/lib/env';
 import { reportError, heartbeat } from '@/lib/alerts';
 import { createOrder, availableDates } from '@/lib/orders';
 import { askAI, hasAI } from '@/lib/ai';
+import { testToken } from '@/lib/mp';
 import { mailEnabled, sendActivationNudge, sendTrialNotice, sendCustomerOrderEmail } from '@/lib/emails';
 
 export const maxDuration = 60;
@@ -64,6 +65,13 @@ async function run(request) {
     if (!mailEnabled()) return 'falta RESEND_API_KEY';
     return [sendActivationNudge, sendTrialNotice, sendCustomerOrderEmail].every((f) => typeof f === 'function') ? true : 'falta una función de envío';
   });
+  // La cuenta de Mercado Pago que cobra los planes responde y el aviso de pagos está publicado.
+  await check('cobro de planes (Mercado Pago)', async () => {
+    if (!process.env.MP_PLATFORM_ACCESS_TOKEN) return 'falta MP_PLATFORM_ACCESS_TOKEN';
+    const me = await testToken(process.env.MP_PLATFORM_ACCESS_TOKEN);
+    return me?.id ? true : 'Mercado Pago no reconoce la cuenta';
+  });
+  await check('aviso de pagos de planes', page('/api/billing/webhook', '"ok":true'));
   // La IA contesta (la que usan el asistente y Marketing). Si falla, los clientes ven «Ahora no puedo responderte bien».
   await check('IA responde', async () => {
     if (!hasAI()) return 'falta GEMINI_API_KEY o ANTHROPIC_API_KEY';

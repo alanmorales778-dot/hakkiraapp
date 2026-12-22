@@ -7,7 +7,7 @@ const fmt = (n) => '$ ' + Math.round(n).toLocaleString('es-AR');
 // Armador de plan dentro de la app. Manda al server action `subscribe` los mismos
 // campos que el formulario anterior: pack, costs, recurring, whatsapp, marketing, asistente, radar, period.
 // offers viene de Admin → Módulos y precios: solo se muestra lo que se le ofrece a este negocio, a su precio.
-export default function PlanChooser({ action, offers, assistantConversations, initial }) {
+export default function PlanChooser({ action, email = '', offers, assistantConversations, initial }) {
   const price = (k) => (offers[k].free ? 0 : offers[k].price);
   const canFull = offers.base.offered || offers.base.free;
   const [packChoice, setPack] = useState(initial.pack);
@@ -139,6 +139,11 @@ export default function PlanChooser({ action, offers, assistantConversations, in
               : <>Se cobra todos los meses. Cancelás cuando quieras.</>}
           </p>
 
+          <div className="field">
+            <label htmlFor="mp_email">Mail de tu cuenta de Mercado Pago</label>
+            <input id="mp_email" name="mp_email" type="email" inputMode="email" autoComplete="email" maxLength={160} defaultValue={email} required />
+            <div className="hint">Tiene que ser el de la cuenta con la que vas a pagar.</div>
+          </div>
           <button className="btn large block" disabled={empty}>Suscribirme con Mercado Pago</button>
           <p className="pc-fine center">Pago seguro con Mercado Pago</p>
         </div>
