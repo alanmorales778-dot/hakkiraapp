@@ -14,6 +14,7 @@ import { isHolding } from '@/lib/orders';
 import { payBalance, uploadReceipt, replyAttendance, submitReview, acceptQuote } from '../../actions';
 import { transferEnabled } from '@/lib/receipts';
 import { todayAR } from '@/lib/format';
+import ReceiptForm from './receipt-form';
 import CopyLink from '@/app/app/copy-link';
 
 export const dynamic = 'force-dynamic';
@@ -84,6 +85,8 @@ export default async function PedidoEstado({ params, searchParams }) {
   const wa = waLink(bakery.whatsapp_contact);
   const canPayBalance = ['confirmado', 'entregado'].includes(order.status) && due > 0 && !!bakery.mp_access_token_enc;
   const showTransfer = pendingValid && !order.payment_url && transferEnabled(bakery) && Number(order.deposit_amount) > 0;
+  // Resultado de subir el comprobante: va en su tarjeta (arriba no se ve en el celular).
+  const inReceipt = sp.en === 'comprobante' && showTransfer;
   const canReply = ['confirmado', 'pendiente_sena'].includes(order.status) && order.date >= todayAR();
   const showQuote = order.quote_lines?.length > 0 && ['pendiente_sena', 'confirmado'].includes(order.status);
   let review = null;
@@ -100,8 +103,8 @@ export default async function PedidoEstado({ params, searchParams }) {
       <ClearCart slug={slug} orderId={order.id} />
       <Link href={`/c/${slug}`} className="logo">{bakery.name}</Link>
       <div className="card" style={{ marginTop: 20 }}>
-        {sp.error && <div className="alert bad">{sp.error}</div>}
-        {sp.ok && <div className="alert ok">{sp.ok}</div>}
+        {sp.error && !inReceipt && <div className="alert bad">{sp.error}</div>}
+        {sp.ok && !inReceipt && <div className="alert ok">{sp.ok}</div>}
         {order.status === 'entregado' ? (
           <div className="alert ok"><strong>{T.link.mode === 'turno' ? '¡Gracias por venir!' : T.link.mode === 'visita' ? '¡Trabajo terminado!' : `¡${T.orderCap} entregad${T.order === 'reserva' ? 'a' : 'o'}!`}</strong> Gracias, {order.customer_name.split(' ')[0]}.{order.balance_paid_at && ' Está todo pago.'}</div>
         ) : order.status === 'confirmado' ? (
@@ -155,16 +158,15 @@ export default async function PedidoEstado({ params, searchParams }) {
               <CopyLink value={bakery.transfer_alias} label="Copiar alias" />
               <CopyLink value={String(Math.round(Number(order.deposit_amount)))} label="Copiar monto" />
             </div>
-            {order.receipt_path ? (
-              <p className="muted" style={{ margin: 0 }}>Recibimos tu comprobante: tu lugar quedó guardado. {bakery.name} lo confirma apenas vea la transferencia en su cuenta. ¿Te equivocaste de archivo? Subilo de nuevo:</p>
-            ) : (
-              <p className="muted" style={{ margin: '0 0 6px' }}>Después subí acá la captura o el PDF del comprobante: así te guardamos el lugar hasta que {bakery.name} confirme la transferencia.</p>
-            )}
-            <form action={uploadReceipt}>
-              {hidden}
-              <div className="field"><label>Comprobante</label><input type="file" name="comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" required /></div>
-              <button className="btn block">Enviar comprobante</button>
-            </form>
+            <ReceiptForm
+              key={order.receipt_path || 'nuevo'}
+              action={uploadReceipt}
+              hidden={hidden}
+              received={!!order.receipt_path}
+              bakeryName={bakery.name}
+              message={inReceipt ? sp.ok : null}
+              serverError={inReceipt ? sp.error : null}
+            />
           </div>
         )}
         {showQuote && (

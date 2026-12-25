@@ -226,7 +226,8 @@ const withMsg = (here, k, v) => `${here}&${k}=${encodeURIComponent(v)}`;
 
 // Comprobante de transferencia de la seña
 export async function uploadReceipt(fd) {
-  const { admin, bakery, order, here } = await loadOwnOrder(fd);
+  const { admin, bakery, order, here: page } = await loadOwnOrder(fd);
+  const here = `${page}&en=comprobante`; // el resultado se muestra en la tarjeta del comprobante, no arriba
   let r = null;
   let err = null;
   try {
